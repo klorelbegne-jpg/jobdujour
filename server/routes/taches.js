@@ -1,0 +1,283 @@
+import { Router } from 'express';
+import db, { tx } from '../database.js';
+import { auth, requireRole } from '../middleware.js';
+import { handle } from '../http.js';
+import * as escrow from '../services/escrow.js';
+import { envoyerNotification } from '../services/whatsapp.js';
+import { distanceKm, positionValide } from '../geo.js';
+
+const router = Router();
+
+// GET /api/taches/publiques — liste publique (champs non sensibles) pour la page
+// d'accueil. Déclarée AVANT router.use(auth) : accessible sans connexion.
+router.get('/publiques', (req, res) => {
+  const { categorie, quartier, budgetMax } = req.query;
+  let sql = `
+    SELECT t.id, t.titre, t.categorie, t.description, t.quartier, t.date_tache, t.heure, t.budget
+    FROM taches t
+    WHERE t.statut = 'en_attente'`;
+  const params = [];
+  if (categorie) { sql += ' AND t.categorie = ?'; params.push(categorie); }
+  if (quartier) { sql += ' AND t.quartier = ?'; params.push(quartier); }
+  if (budgetMax) { sql += ' AND t.budget <= ?'; params.push(Number(budgetMax)); }
+  sql += ' ORDER BY t.date_tache ASC, t.heure ASC LIMIT 24';
+  res.json(db.prepare(sql).all(...params));
+});
+
+router.use(auth); // toutes les autres routes de tâches nécessitent une authentification
+
+// Notification WhatsApp non bloquante (ne casse jamais l'opération principale).
+const qUser = db.prepare('SELECT * FROM utilisateurs WHERE id = ?');
+
+// Distance (km, arrondie) entre l'utilisateur connecté et une tâche géolocalisée.
+function avecDistance(rows, user) {
+  const uOk = user && positionValide(user.latitude, user.longitude);
+  for (const r of rows) {
+    r.distance_km =
+      uOk && r.latitude != null && r.longitude != null
+        ? Math.round(distanceKm(user.latitude, user.longitude, r.latitude, r.longitude) * 10) / 10
+        : null;
+  }
+  return rows;
+}
+
+function notify(userId, modele, variables = []) {
+  try {
+    const u = qUser.get(userId);
+    if (u && u.notifications_opt_in && u.whatsapp_verifie && u.whatsapp) {
+      envoyerNotification(u.whatsapp, modele, variables, { userId });
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
+// GET /api/taches — liste des tâches du jour (filtres catégorie / quartier / budget / recherche q)
+router.get('/', (req, res) => {
+  const { categorie, quartier, budgetMax, q } = req.query;
+  let sql = `
+    SELECT t.*, u.nom AS client_nom, u.prenom AS client_prenom
+    FROM taches t
+    JOIN utilisateurs u ON u.id = t.client_id
+    WHERE t.statut = 'en_attente'`;
+  const params = [];
+  if (categorie) { sql += ' AND t.categorie = ?'; params.push(categorie); }
+  if (quartier) { sql += ' AND t.quartier = ?'; params.push(quartier); }
+  if (budgetMax) { sql += ' AND t.budget <= ?'; params.push(Number(budgetMax)); }
+  if (q && String(q).trim()) {
+    sql += ' AND (t.titre LIKE ? OR t.description LIKE ?)';
+    const like = `%${String(q).trim()}%`;
+    params.push(like, like);
+  }
+  sql += ' ORDER BY t.date_tache ASC, t.heure ASC LIMIT 200';
+  let rows = db.prepare(sql).all(...params);
+
+  // Géolocalisation : distance pour chaque tâche, filtre "près de moi",
+  // tri par proximité sur demande.
+  const user = qUser.get(req.user.id);
+  const veutDistance = user && positionValide(user.latitude, user.longitude);
+  if (veutDistance) {
+    avecDistance(rows, user);
+    if (req.query.pres_de_moi === '1') {
+      const rayon = Number(req.query.rayon_km) > 0 ? Number(req.query.rayon_km) : 20;
+      rows = rows.filter((r) => r.distance_km != null && r.distance_km <= rayon);
+    }
+    if (req.query.tri === 'distance') {
+      rows.sort(
+        (a, b) =>
+          (a.distance_km ?? Number.MAX_SAFE_INTEGER) - (b.distance_km ?? Number.MAX_SAFE_INTEGER) ||
+          String(a.date_tache).localeCompare(String(b.date_tache))
+      );
+    }
+  }
+  res.json(rows);
+});
+
+// POST /api/taches — créer une tâche (client) + blocage atomique du budget
+router.post('/', requireRole('client'), (req, res) =>
+  handle(res, () => escrow.publierAvecBlocage({ clientId: req.user.id, data: req.body }))
+);
+
+// GET /api/taches/client/mes-taches — tâches du client connecté
+router.get('/client/mes-taches', requireRole('client'), (req, res) => {
+  const rows = db
+    .prepare(
+      `SELECT t.*,
+              (SELECT COUNT(*) FROM candidatures c WHERE c.tache_id = t.id) AS nb_candidatures,
+              wt.nom AS travailleur_nom, wt.prenom AS travailleur_prenom, wt.telephone AS travailleur_tel
+       FROM taches t
+       LEFT JOIN utilisateurs wt ON wt.id = t.travailleur_id
+       WHERE t.client_id = ?
+       ORDER BY t.id DESC`
+    )
+    .all(req.user.id);
+  res.json(rows);
+});
+
+// GET /api/taches/travailleur/candidatures — candidatures du travailleur connecté
+router.get('/travailleur/candidatures', requireRole('travailleur'), (req, res) => {
+  const rows = db
+    .prepare(
+      `SELECT c.id, c.statut, c.date_candidature,
+              t.id AS tache_id, t.titre, t.categorie, t.budget, t.quartier, t.date_tache, t.heure,
+              t.statut AS statut_tache, t.statut_paiement,
+              u.nom AS client_nom, u.prenom AS client_prenom
+       FROM candidatures c
+       JOIN taches t ON t.id = c.tache_id
+       JOIN utilisateurs u ON u.id = t.client_id
+       WHERE c.travailleur_id = ?
+       ORDER BY c.id DESC`
+    )
+    .all(req.user.id);
+  res.json(rows);
+});
+
+// POST /api/taches/candidatures/:id/decision — accepter / refuser une candidature (client)
+router.post('/candidatures/:id/decision', requireRole('client'), (req, res) => {
+  const { statut } = req.body; // 'acceptee' | 'refusee'
+  if (!['acceptee', 'refusee'].includes(statut)) {
+    return res.status(400).json({ error: 'Statut invalide' });
+  }
+  const cand = db
+    .prepare(
+      `SELECT c.id, c.tache_id, c.travailleur_id, c.statut AS statut_cand, t.client_id, t.statut AS statut_tache
+       FROM candidatures c JOIN taches t ON t.id = c.tache_id
+       WHERE c.id = ?`
+    )
+    .get(req.params.id);
+  if (!cand) return res.status(404).json({ error: 'Candidature introuvable' });
+  if (cand.client_id !== req.user.id) return res.status(403).json({ error: 'Non autorisé' });
+  if (cand.statut_cand !== 'en_attente') {
+    return res.status(409).json({ error: 'Cette candidature a déjà été traitée' });
+  }
+  if (statut === 'acceptee' && cand.statut_tache !== 'en_attente') {
+    return res.status(409).json({ error: "Cette tâche n'accepte plus de candidatures" });
+  }
+
+  tx(() => {
+    db.prepare('UPDATE candidatures SET statut = ? WHERE id = ?').run(statut, cand.id);
+    if (statut === 'acceptee') {
+      db.prepare("UPDATE taches SET statut = 'en_cours', travailleur_id = ? WHERE id = ?").run(
+        cand.travailleur_id,
+        cand.tache_id
+      );
+      // Les autres candidatures en attente deviennent refusées
+      db.prepare(
+        "UPDATE candidatures SET statut = 'refusee' WHERE tache_id = ? AND id != ? AND statut = 'en_attente'"
+      ).run(cand.tache_id, cand.id);
+    }
+  });
+  notify(
+    cand.travailleur_id,
+    statut === 'acceptee' ? 'candidature_acceptee' : 'candidature_refusee',
+    []
+  );
+  res.json({ message: 'Décision enregistrée' });
+});
+
+// GET /api/taches/:id/candidatures — candidatures d'une tâche (client propriétaire)
+router.get('/:id/candidatures', requireRole('client'), (req, res) => {
+  const tache = db.prepare('SELECT id FROM taches WHERE id = ? AND client_id = ?').get(req.params.id, req.user.id);
+  if (!tache) return res.status(404).json({ error: 'Tâche introuvable' });
+
+  const rows = db
+    .prepare(
+      `SELECT c.id, c.statut, c.date_candidature,
+              u.id AS travailleur_id, u.nom, u.prenom, u.telephone, u.photo, u.disponibilite,
+              (SELECT AVG(note) FROM avis WHERE travailleur_id = u.id) AS note_moyenne,
+              (SELECT COUNT(*) FROM avis WHERE travailleur_id = u.id) AS nb_avis
+       FROM candidatures c
+       JOIN utilisateurs u ON u.id = c.travailleur_id
+       WHERE c.tache_id = ?
+       ORDER BY c.date_candidature DESC`
+    )
+    .all(req.params.id);
+
+  const compStmt = db.prepare(
+    `SELECT co.nom FROM competences co
+     JOIN travailleur_competences tc ON tc.competence_id = co.id
+     WHERE tc.travailleur_id = ?`
+  );
+  for (const r of rows) r.competences = compStmt.all(r.travailleur_id).map((x) => x.nom);
+  res.json(rows);
+});
+
+// POST /api/taches/:id/postuler — postuler à une tâche (travailleur, une seule fois)
+router.post('/:id/postuler', requireRole('travailleur'), (req, res) => {
+  const tache = db.prepare('SELECT * FROM taches WHERE id = ?').get(req.params.id);
+  if (!tache) return res.status(404).json({ error: 'Tâche introuvable' });
+  if (tache.statut !== 'en_attente') {
+    return res.status(400).json({ error: "Cette tâche n'accepte plus de candidatures" });
+  }
+  const exists = db
+    .prepare('SELECT id FROM candidatures WHERE tache_id = ? AND travailleur_id = ?')
+    .get(tache.id, req.user.id);
+  if (exists) return res.status(409).json({ error: 'Vous avez déjà postulé à cette tâche' });
+
+  const worker = qUser.get(req.user.id);
+  if (!worker || !worker.whatsapp_verifie) {
+    return res
+      .status(403)
+      .json({ error: 'Vérifiez votre numéro WhatsApp pour postuler.', code: 'WHATSAPP_NON_VERIFIE' });
+  }
+
+  db.prepare("INSERT INTO candidatures (tache_id, travailleur_id, statut) VALUES (?, ?, 'en_attente')").run(
+    tache.id,
+    req.user.id
+  );
+  notify(tache.client_id, 'candidature_recue', [worker.prenom, tache.titre]);
+  res.status(201).json({ message: 'Candidature envoyée' });
+});
+
+// POST /api/taches/:id/terminer — le travailleur retenu déclare avoir fini (-> a_valider)
+router.post('/:id/terminer', requireRole('travailleur'), (req, res) =>
+  handle(res, () => escrow.declarerFin({ workerId: req.user.id, tacheId: req.params.id }))
+);
+
+// POST /api/taches/:id/valider — le client valide et paie (libération des fonds)
+router.post('/:id/valider', requireRole('client'), (req, res) =>
+  handle(res, () => escrow.valider({ clientId: req.user.id, tacheId: req.params.id }))
+);
+
+// POST /api/taches/:id/annuler — annulation (client ou travailleur retenu)
+router.post('/:id/annuler', (req, res) =>
+  handle(res, () =>
+    escrow.annuler({ userId: req.user.id, role: req.user.role, tacheId: req.params.id })
+  )
+);
+
+// POST /api/taches/:id/litige — ouvrir un litige (client ou travailleur concerné)
+router.post('/:id/litige', (req, res) =>
+  handle(res, () =>
+    escrow.ouvrirLitige({ userId: req.user.id, tacheId: req.params.id, motif: req.body.motif })
+  )
+);
+
+// GET /api/taches/:id — détail d'une tâche (dernière route à paramètre)
+router.get('/:id', (req, res) => {
+  const tache = db
+    .prepare(
+      `SELECT t.*, u.nom AS client_nom, u.prenom AS client_prenom, u.telephone AS client_tel
+       FROM taches t JOIN utilisateurs u ON u.id = t.client_id
+       WHERE t.id = ?`
+    )
+    .get(req.params.id);
+  if (!tache) return res.status(404).json({ error: 'Tâche introuvable' });
+  // Le téléphone du compte client n'est visible que par le client lui-même,
+  // l'admin et le travailleur retenu (le contact public reste le champ whatsapp).
+  const peutVoirTel =
+    req.user.role === 'admin' ||
+    tache.client_id === req.user.id ||
+    tache.travailleur_id === req.user.id;
+  if (!peutVoirTel) delete tache.client_tel;
+  avecDistance([tache], qUser.get(req.user.id));
+  if (req.user.role === 'travailleur') {
+    const cand = db
+      .prepare('SELECT id FROM candidatures WHERE tache_id = ? AND travailleur_id = ?')
+      .get(tache.id, req.user.id);
+    tache.deja_postule = !!cand;
+  }
+  res.json(tache);
+});
+
+export default router;

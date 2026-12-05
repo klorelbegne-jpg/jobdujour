@@ -1,0 +1,54 @@
+import { Router } from 'express';
+import db from '../database.js';
+import { auth, requireRole } from '../middleware.js';
+
+const router = Router();
+router.use(auth, requireRole('travailleur'));
+
+// GET /api/travailleur/profil
+router.get('/profil', (req, res) => {
+  const u = db
+    .prepare('SELECT id, nom, prenom, telephone, ville, quartier, photo, disponibilite, latitude, longitude FROM utilisateurs WHERE id = ?')
+    .get(req.user.id);
+  const competences = db
+    .prepare(
+      `SELECT co.id, co.nom FROM competences co
+       JOIN travailleur_competences tc ON tc.competence_id = co.id
+       WHERE tc.travailleur_id = ?`
+    )
+    .all(req.user.id);
+  const note = db
+    .prepare('SELECT AVG(note) AS moy, COUNT(*) AS nb FROM avis WHERE travailleur_id = ?')
+    .get(req.user.id);
+  res.json({
+    ...u,
+    competences,
+    note_moyenne: note.moy ? Math.round(note.moy * 10) / 10 : 0,
+    nb_avis: note.nb,
+  });
+});
+
+// PUT /api/travailleur/profil
+router.put('/profil', (req, res) => {
+  const { competences, disponibilite, photo } = req.body;
+
+  if (typeof disponibilite !== 'undefined') {
+    db.prepare('UPDATE utilisateurs SET disponibilite = ? WHERE id = ?').run(disponibilite ? 1 : 0, req.user.id);
+  }
+  if (typeof photo !== 'undefined') {
+    const value = typeof photo === 'string' ? photo.trim().slice(0, 500) : null;
+    db.prepare('UPDATE utilisateurs SET photo = ? WHERE id = ?').run(value || null, req.user.id);
+  }
+  if (Array.isArray(competences)) {
+    db.prepare('DELETE FROM travailleur_competences WHERE travailleur_id = ?').run(req.user.id);
+    const findComp = db.prepare('SELECT id FROM competences WHERE nom = ?');
+    const link = db.prepare('INSERT OR IGNORE INTO travailleur_competences (travailleur_id, competence_id) VALUES (?, ?)');
+    for (const nom of competences.filter((c) => typeof c === 'string').slice(0, 50)) {
+      const c = findComp.get(nom.slice(0, 60));
+      if (c) link.run(req.user.id, c.id);
+    }
+  }
+  res.json({ message: 'Profil mis à jour' });
+});
+
+export default router;

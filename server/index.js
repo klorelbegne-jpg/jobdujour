@@ -1,0 +1,100 @@
+import express from 'express';
+import cors from 'cors';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+import './database.js';
+import authRoutes from './routes/auth.js';
+import competencesRoutes from './routes/competences.js';
+import tachesRoutes from './routes/taches.js';
+import avisRoutes from './routes/avis.js';
+import travailleurRoutes from './routes/travailleur.js';
+import adminRoutes from './routes/admin.js';
+import portefeuilleRoutes from './routes/portefeuille.js';
+import positionRoutes from './routes/position.js';
+import photoRoutes from './routes/photo.js';
+import paiementWebhook, { webhookRouter as paiementWebhookRaw } from './routes/paiements.js';
+import whatsappRoutes, { webhookRouter as whatsappWebhook } from './routes/whatsapp.js';
+import { autoValidation } from './services/escrow.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const app = express();
+const PORT = process.env.PORT || 3001;
+
+if (!process.env.JWT_SECRET && process.env.NODE_ENV === 'production') {
+  console.error('  ⛔ JWT_SECRET est obligatoire en production.');
+  process.exit(1);
+}
+
+// CORS : tous les origines par défaut (API publique + JWT en localStorage).
+// Restreindre via CORS_ORIGIN="https://mondomaine.cm" en production.
+const corsOrigin = process.env.CORS_ORIGIN || '*';
+app.use(cors({ origin: corsOrigin === '*' ? true : corsOrigin.split(',').map((s) => s.trim()) }));
+
+// En-têtes de sécurité minimaux (pas de dépendance externe).
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
+
+// Le webhook Meta a besoin du corps brut pour valider la signature : on le monte
+// avant express.json avec un parser raw dédié.
+app.use('/api/whatsapp/webhook', express.raw({ type: '*/*' }), whatsappWebhook);
+// Webhook paiements (signature provider) : corps brut également.
+app.use('/api/paiements/webhook', express.raw({ type: '*/*' }), paiementWebhookRaw);
+
+app.use(express.json({ limit: '256kb' }));
+
+app.get('/api/health', (req, res) => res.json({ ok: true, service: 'job-du-jour' }));
+
+app.use('/api/auth', authRoutes);
+app.use('/api/competences', competencesRoutes);
+app.use('/api/taches', tachesRoutes);
+app.use('/api/avis', avisRoutes);
+app.use('/api/travailleur', travailleurRoutes);
+app.use('/api/admin', adminRoutes);
+app.use('/api/portefeuille', portefeuilleRoutes);
+app.use('/api/position', positionRoutes);
+app.use('/api/photo', photoRoutes);
+app.use('/api/whatsapp', whatsappRoutes);
+
+// 404 JSON pour toute route /api inconnue (toutes méthodes).
+app.use('/api', (req, res) => res.status(404).json({ error: 'Route API introuvable' }));
+
+// Gestionnaire d'erreurs final : JSON propre, jamais de stack trace.
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, next) => {
+  if (err?.type === 'entity.parse.failed' || err?.type === 'entity.too.large') {
+    return res.status(400).json({ error: 'Requête invalide' });
+  }
+  console.error('  [api] erreur non gérée :', err);
+  res.status(500).json({ error: 'Erreur interne du serveur' });
+});
+
+// Sert le build de production (client/dist) s'il existe.
+const clientDist = path.join(__dirname, '..', 'client', 'dist');
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+app.use(express.static(clientDist));
+app.get('*', (req, res) => res.sendFile(path.join(clientDist, 'index.html')));
+
+app.disable('x-powered-by');
+app.listen(PORT, () => {
+  if (!process.env.JWT_SECRET) {
+    console.warn('  ⚠️  JWT_SECRET non défini : le secret de développement est utilisé.');
+  }
+  console.log(`\n  Job du Jour — serveur API sur http://localhost:${PORT}\n`);
+});
+
+// --- Validation automatique des tâches (libération des fonds après délai) ---
+const runAutoValidation = () => {
+  try {
+    const { liberees } = autoValidation();
+    if (liberees > 0) console.log(`  [auto-validation] ${liberees} tâche(s) libérée(s) automatiquement.`);
+  } catch (err) {
+    console.error('  [auto-validation] erreur :', err.message);
+  }
+};
+runAutoValidation();
+setInterval(runAutoValidation, 15 * 60 * 1000).unref();

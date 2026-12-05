@@ -1,0 +1,135 @@
+import { useEffect, useState } from 'react';
+import { Routes, Route } from 'react-router-dom';
+import Navbar from './components/Navbar';
+import Splash from './components/Splash';
+import ProtectedRoute from './components/ProtectedRoute';
+import Home from './pages/Home';
+import Login from './pages/Login';
+import Register from './pages/Register';
+import PostTask from './pages/client/PostTask';
+import ClientDashboard from './pages/client/ClientDashboard';
+import TodayTasks from './pages/travailleur/TodayTasks';
+import TaskDetail from './pages/travailleur/TaskDetail';
+import MyApplications from './pages/travailleur/MyApplications';
+import Profile from './pages/travailleur/Profile';
+import Portefeuille from './pages/Portefeuille';
+import AdminDashboard from './pages/admin/AdminDashboard';
+
+export default function App() {
+  // Splash seulement à la première visite de la session (pas à chaque rechargement).
+  const [splash, setSplash] = useState(() =>
+    sessionStorage.getItem('splashSeen') ? 'done' : 'show'
+  );
+
+  useEffect(() => {
+    if (splash !== 'show') return;
+    sessionStorage.setItem('splashSeen', '1');
+    const t1 = setTimeout(() => setSplash('leaving'), 1600);
+    const t2 = setTimeout(() => setSplash('done'), 2200);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [splash]);
+
+  return (
+    <div className="flex min-h-screen flex-col">
+      {splash !== 'done' && <Splash leaving={splash === 'leaving'} />}
+      <Navbar />
+      <main className="relative flex-1">
+        <div className="pointer-events-none absolute inset-0 bg-grid-light opacity-60" aria-hidden />
+        <div className="relative">
+          <Routes>
+            <Route path="/" element={<Home />} />
+            <Route path="/connexion" element={<Login />} />
+            <Route path="/inscription" element={<Register />} />
+
+            <Route
+              path="/client/poster"
+              element={
+                <ProtectedRoute roles={['client']}>
+                  <PostTask />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/client/tableau"
+              element={
+                <ProtectedRoute roles={['client']}>
+                  <ClientDashboard />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/travailleur/taches"
+              element={
+                <ProtectedRoute roles={['travailleur']}>
+                  <TodayTasks />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/travailleur/taches/:id"
+              element={
+                <ProtectedRoute roles={['travailleur']}>
+                  <TaskDetail />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/travailleur/candidatures"
+              element={
+                <ProtectedRoute roles={['travailleur']}>
+                  <MyApplications />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/travailleur/profil"
+              element={
+                <ProtectedRoute roles={['travailleur']}>
+                  <Profile />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/portefeuille"
+              element={
+                <ProtectedRoute roles={['client', 'travailleur']}>
+                  <Portefeuille />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/admin"
+              element={
+                <ProtectedRoute roles={['admin']}>
+                  <AdminDashboard />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route path="*" element={<Home />} />
+          </Routes>
+        </div>
+      </main>
+
+      <footer className="border-t border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 py-6 text-xs text-slate-500 sm:flex-row">
+          <p>
+            © {new Date().getFullYear()}{' '}
+            <span className="font-semibold text-slate-700">Job du Jour</span> — Yaoundé, Cameroun
+          </p>
+          <p className="font-mono uppercase tracking-wider">
+            Paiement : <span className="text-slate-700">Espèces</span> ·{' '}
+            <span className="text-slate-700">Orange Money</span> ·{' '}
+            <span className="text-slate-700">MTN MoMo</span>
+          </p>
+        </div>
+      </footer>
+    </div>
+  );
+}

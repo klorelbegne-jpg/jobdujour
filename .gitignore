@@ -1,0 +1,32 @@
+# Dépendances
+node_modules/
+
+# Build Vite
+client/dist/
+dist/
+
+# Base de données SQLite
+database.sqlite
+database.sqlite-shm
+database.sqlite-wal
+
+# Variables d'environnement
+.env
+.env.local
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS / éditeurs
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+# Uploads photos
+server/uploads/
+
+# Env
+.env
+.env.local
+.vercel

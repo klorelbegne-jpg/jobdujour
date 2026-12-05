@@ -1,0 +1,26 @@
+{
+  "name": "Job du Jour",
+  "short_name": "JobDuJour",
+  "description": "Trouve ton Job du Jour — la plateforme des petits boulots à Yaoundé.",
+  "lang": "fr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#0B2C4A",
+  "icons": [
+    {
+      "src": "/assets/images/logo_job_du_jour_icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/images/logo_job_du_jour_icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}

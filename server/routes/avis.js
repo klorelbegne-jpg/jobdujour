@@ -1,0 +1,42 @@
+import { Router } from 'express';
+import db from '../database.js';
+import { auth, requireRole } from '../middleware.js';
+
+const router = Router();
+
+// POST /api/avis — noter un travailleur après une tâche terminée (client)
+router.post('/', auth, requireRole('client'), (req, res) => {
+  const { tache_id, note, commentaire } = req.body;
+  const n = Number(note);
+  if (!Number.isInteger(n) || n < 1 || n > 5) {
+    return res.status(400).json({ error: 'La note doit être un entier entre 1 et 5' });
+  }
+  if (commentaire && typeof commentaire !== 'string') {
+    return res.status(400).json({ error: 'Commentaire invalide' });
+  }
+
+  const tache = db
+    .prepare('SELECT * FROM taches WHERE id = ? AND client_id = ?')
+    .get(tache_id, req.user.id);
+  if (!tache) return res.status(404).json({ error: 'Tâche introuvable' });
+  if (tache.statut !== 'terminee') {
+    return res.status(400).json({ error: 'La tâche doit être terminée pour laisser un avis' });
+  }
+
+  const cand = db
+    .prepare("SELECT travailleur_id FROM candidatures WHERE tache_id = ? AND statut = 'acceptee'")
+    .get(tache_id);
+  if (!cand) return res.status(400).json({ error: 'Aucun travailleur accepté pour cette tâche' });
+
+  const exists = db
+    .prepare('SELECT id FROM avis WHERE tache_id = ? AND client_id = ?')
+    .get(tache_id, req.user.id);
+  if (exists) return res.status(409).json({ error: 'Vous avez déjà noté cette tâche' });
+
+  db.prepare(
+    'INSERT INTO avis (tache_id, client_id, travailleur_id, note, commentaire) VALUES (?, ?, ?, ?, ?)'
+  ).run(tache_id, req.user.id, cand.travailleur_id, n, String(commentaire || '').slice(0, 1000));
+  res.status(201).json({ message: 'Avis enregistré, merci !' });
+});
+
+export default router;
