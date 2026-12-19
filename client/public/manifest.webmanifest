@@ -1,26 +1,40 @@
 {
-  "name": "Job du Jour",
+  "name": "Job du Jour — Trouve ton Job du Jour",
   "short_name": "JobDuJour",
-  "description": "Trouve ton Job du Jour — la plateforme des petits boulots à Yaoundé.",
+  "description": "La plateforme des petits boulots à Yaoundé. Trouve une tâche, postule en 1 clic, sois payé le jour même.",
   "lang": "fr",
+  "dir": "ltr",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#ffffff",
+  "background_color": "#0B2C4A",
   "theme_color": "#0B2C4A",
+  "categories": ["business", "productivity", "lifestyle"],
   "icons": [
     {
-      "src": "/assets/images/logo_job_du_jour_icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "/assets/images/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "/assets/images/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/images/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     },
     {
       "src": "/assets/images/logo_job_du_jour_icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "maskable"
+      "purpose": "any"
     }
   ]
 }

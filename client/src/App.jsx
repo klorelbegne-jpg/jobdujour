@@ -14,6 +14,7 @@ import MyApplications from './pages/travailleur/MyApplications';
 import Profile from './pages/travailleur/Profile';
 import Portefeuille from './pages/Portefeuille';
 import AdminDashboard from './pages/admin/AdminDashboard';
+import Conversation from './pages/Conversation';
 
 export default function App() {
   // Splash seulement à la première visite de la session (pas à chaque rechargement).
@@ -90,6 +91,15 @@ export default function App() {
               element={
                 <ProtectedRoute roles={['travailleur']}>
                   <Profile />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/conversation/:tacheId"
+              element={
+                <ProtectedRoute roles={['client', 'travailleur']}>
+                  <Conversation />
                 </ProtectedRoute>
               }
             />

@@ -4,11 +4,11 @@ import Avatar from './ui/Avatar';
 import Icon from './ui/Icon';
 
 // Redimensionne l'image côté navigateur (max 400px) puis l'envoie en base64.
-function resizeImage(file) {
+export function resizeImage(file, max = 480) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => {
-      const MAX = 400;
+      const MAX = max;
       const ratio = Math.min(1, MAX / Math.max(img.width, img.height));
       const canvas = document.createElement('canvas');
       canvas.width = Math.round(img.width * ratio);

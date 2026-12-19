@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -143,6 +144,27 @@ CREATE TABLE IF NOT EXISTS paiements (
   FOREIGN KEY (tache_id)       REFERENCES taches(id)      ON DELETE SET NULL
 );
 
+CREATE TABLE IF NOT EXISTS messages (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  tache_id       INTEGER NOT NULL,
+  expediteur_id  INTEGER NOT NULL,
+  contenu        TEXT NOT NULL,
+  date_creation  TEXT DEFAULT (datetime('now')),
+  FOREIGN KEY (tache_id)      REFERENCES taches(id)      ON DELETE CASCADE,
+  FOREIGN KEY (expediteur_id) REFERENCES utilisateurs(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS preuves (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  tache_id       INTEGER NOT NULL,
+  utilisateur_id INTEGER NOT NULL,
+  photo          TEXT NOT NULL,
+  commentaire    TEXT,
+  date_creation  TEXT DEFAULT (datetime('now')),
+  FOREIGN KEY (tache_id)       REFERENCES taches(id)      ON DELETE CASCADE,
+  FOREIGN KEY (utilisateur_id) REFERENCES utilisateurs(id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS litiges (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
   tache_id      INTEGER NOT NULL,
@@ -195,6 +217,8 @@ CREATE INDEX IF NOT EXISTS idx_candidatures_travailleur ON candidatures(travaill
 CREATE INDEX IF NOT EXISTS idx_avis_travailleur         ON avis(travailleur_id);
 CREATE INDEX IF NOT EXISTS idx_avis_tache               ON avis(tache_id);
 CREATE INDEX IF NOT EXISTS idx_litiges_tache            ON litiges(tache_id);
+CREATE INDEX IF NOT EXISTS idx_messages_tache           ON messages(tache_id, id);
+CREATE INDEX IF NOT EXISTS idx_preuves_tache            ON preuves(tache_id);
 CREATE INDEX IF NOT EXISTS idx_paiements_utilisateur    ON paiements(utilisateur_id);
 CREATE INDEX IF NOT EXISTS idx_paiements_reference      ON paiements(reference);
 `);
@@ -298,14 +322,45 @@ const COMPETENCES = [
 const insertComp = db.prepare('INSERT OR IGNORE INTO competences (nom) VALUES (?)');
 for (const nom of COMPETENCES) insertComp.run(nom);
 
-// --- Compte administrateur par défaut (téléphone : 699000000 / mot de passe : admin123) ---
-const admin = db.prepare("SELECT id FROM utilisateurs WHERE role = 'admin' LIMIT 1").get();
-if (!admin) {
-  const hash = bcrypt.hashSync('admin123', 10);
+// --- Compte administrateur ---
+// Hors production : mot de passe de démonstration documenté (admin123).
+// En production : mot de passe aléatoire généré une seule fois, affiché dans
+// les logs au premier démarrage (jamais stocké ni rejoué ensuite).
+const adminExiste = db.prepare("SELECT id FROM utilisateurs WHERE role = 'admin' LIMIT 1").get();
+if (!adminExiste) {
+  const motDePasse =
+    process.env.NODE_ENV === 'production' ? crypto.randomBytes(8).toString('hex') : 'admin123';
+  const hash = bcrypt.hashSync(motDePasse, 10);
   db.prepare(
     `INSERT INTO utilisateurs (nom, prenom, telephone, ville, quartier, mot_de_passe, role)
      VALUES (?, ?, ?, ?, ?, ?, ?)`
   ).run('JobDuJour', 'Admin', '699000000', 'Yaoundé', 'Centre', hash, 'admin');
+  if (process.env.NODE_ENV === 'production') {
+    console.log('\n  [admin] Compte administrateur créé.');
+    console.log('  [admin] Téléphone : 699000000 — mot de passe (à conserver) :', motDePasse);
+    console.log('  [admin] Ce mot de passe ne sera plus affiché.\n');
+  }
+}
+
+// --- Recharge Mobile Money simulée pour la démonstration (dev uniquement) ---
+// Elle passe par la file `paiements` (provider simulation, confirmation
+// immédiate 'reussi') avant de créditer le portefeuille : les budgets bloqués
+// des annonces de démo sont donc adossés à des fonds réellement rechargés,
+// jamais à un solde fabriqué hors pipeline de paiement.
+const insertPaiementSimule = db.prepare(
+  `INSERT OR IGNORE INTO paiements
+     (utilisateur_id, type, montant, moyen, numero, reference, statut, provider, provider_ref,
+      effet_applique, date_confirmation)
+   VALUES (?, 'recharge', ?, 'orange_money', ?, ?, 'reussi', 'simulation', ?, 1, datetime('now'))`
+);
+const insertRechargeTx = db.prepare(
+  "INSERT INTO transactions (utilisateur_id, type, montant, reference) VALUES (?, 'recharge', ?, ?)"
+);
+const creditSolde = db.prepare('UPDATE utilisateurs SET solde = solde + ? WHERE id = ?');
+function rechargerCompteDemo(userId, telephone, montant, reference) {
+  insertPaiementSimule.run(userId, montant, telephone, reference, `SIM-${reference}`);
+  insertRechargeTx.run(userId, montant, reference);
+  creditSolde.run(montant, userId);
 }
 
 // --- Publications fictives de démonstration (insérées une seule fois, si aucune tâche) ---
@@ -319,7 +374,8 @@ function seedDemoData() {
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
   );
 
-  // Clients de démonstration (solde de départ offert)
+  // Clients de démonstration (portefeuille vide au départ : ils rechargent
+  // ensuite via Mobile Money simulé, comme un utilisateur réel)
   const clients = [
     ['Kamga', 'Paul', '670000010', 'Yaoundé', 'Mvog-Mbi'],
     ['Atangana', 'Rose', '670000011', 'Yaoundé', 'Odza'],
@@ -327,7 +383,7 @@ function seedDemoData() {
     ['Boutique Mama', '', '670000013', 'Yaoundé', 'Nlongkak'],
   ];
   const clientIds = clients.map((c) =>
-    insertUser.run(c[0], c[1], c[2], c[3], c[4], hash, 'client', config.soldeDepartDemo).lastInsertRowid
+    insertUser.run(c[0], c[1], c[2], c[3], c[4], hash, 'client', 0).lastInsertRowid
   );
 
   // Travailleurs de démonstration + compétences
@@ -409,38 +465,161 @@ function seedDemoData() {
   // Une tâche en cours
   insertCand.run(tacheIds[4], workerIds[1], 'acceptee'); // Maçonnerie
   db.prepare("UPDATE taches SET statut = 'en_cours', travailleur_id = ? WHERE id = ?").run(workerIds[1], tacheIds[4]);
+
+  // --- Cohérence financière de la démo ---
+  // Chaque client de démo recharge d'abord son portefeuille via Mobile Money
+  // simulé (file `paiements` confirmée + ligne 'recharge'), chaque budget est
+  // ensuite réellement bloqué (débit + statut_paiement='bloque'), et la tâche
+  // terminée est libérée (commission plateforme + net travailleur). La somme des
+  // transactions explique toujours le solde et le parcours escrow complet est
+  // jouable sur les annonces fictives (terminer, valider, annuler, litige).
+  const debitSolde = db.prepare('UPDATE utilisateurs SET solde = solde - ? WHERE id = ?');
+  const insertTx = db.prepare(
+    'INSERT INTO transactions (utilisateur_id, tache_id, type, montant, reference) VALUES (?, ?, ?, ?, ?)'
+  );
+  const marquerBloque = db.prepare(
+    "UPDATE taches SET montant_bloque = ?, statut_paiement = 'bloque' WHERE id = ?"
+  );
+  clients.forEach((c, i) =>
+    rechargerCompteDemo(Number(clientIds[i]), c[2], config.soldeDepartDemo, `PAY-DEMO-${clientIds[i]}`)
+  );
+  for (let i = 0; i < taches.length; i++) {
+    const clientId = taches[i][0];
+    const budget = taches[i][7];
+    const tacheId = Number(tacheIds[i]);
+    debitSolde.run(budget, clientId);
+    insertTx.run(clientId, tacheId, 'blocage', budget, `TACHE-${tacheId}`);
+    marquerBloque.run(budget, tacheId);
+  }
+  const budgetTerminee = taches[9][7];
+  const commission = Math.floor((budgetTerminee * config.commissionPct) / 100);
+  const net = budgetTerminee - commission;
+  const adminId = db.prepare("SELECT id FROM utilisateurs WHERE role = 'admin' LIMIT 1").get()?.id;
+  creditSolde.run(net, workerIds[2]);
+  insertTx.run(workerIds[2], Number(tacheIds[9]), 'liberation', net, `TACHE-${tacheIds[9]}`);
+  if (adminId) {
+    creditSolde.run(commission, adminId);
+    insertTx.run(adminId, Number(tacheIds[9]), 'commission', commission, `TACHE-${tacheIds[9]}`);
+  }
+  db.prepare(
+    "UPDATE taches SET statut_paiement = 'libere', montant_bloque = 0 WHERE id = ?"
+  ).run(Number(tacheIds[9]));
 }
 
-seedDemoData();
-
-// --- Solde de départ (une seule fois) pour les clients de démo d'une base existante ---
-// On enregistre aussi la transaction "recharge" correspondante pour que la somme
-// des transactions explique toujours le solde.
-{
+// --- Migration des tâches de démo créées avant l'escrow (bases existantes) ---
+// Ces tâches portaient statut_paiement='aucun' : impossible de les déclarer
+// terminées, validées ou annulées. La correction est limitée aux clients de
+// démonstration (jamais les tâches réelles d'anciennes bases) et idempotente.
+function migrerTachesDemo() {
   const demoPhones = ['670000010', '670000011', '670000012', '670000013'];
   const placeholders = demoPhones.map(() => '?').join(',');
-  const aGranter = db
+  const aBlocage = db.prepare("SELECT 1 FROM transactions WHERE tache_id = ? AND type = 'blocage'");
+  const insertTx = db.prepare(
+    'INSERT INTO transactions (utilisateur_id, tache_id, type, montant, reference) VALUES (?, ?, ?, ?, ?)'
+  );
+  const debitSolde = db.prepare('UPDATE utilisateurs SET solde = solde - ? WHERE id = ?');
+  const creditSolde = db.prepare('UPDATE utilisateurs SET solde = solde + ? WHERE id = ?');
+  const qTel = db.prepare('SELECT telephone FROM utilisateurs WHERE id = ?');
+  const adminId = db.prepare("SELECT id FROM utilisateurs WHERE role = 'admin' LIMIT 1").get()?.id;
+
+  // 1) Les anciennes lignes 'SOLDE_DEMO' (solde offert hors pipeline) deviennent
+  //    des recharges adossées à un paiement confirmé de la file `paiements`.
+  const lignesSoldeDemo = db
     .prepare(
-      `SELECT id FROM utilisateurs
-       WHERE role = 'client' AND solde = 0 AND telephone IN (${placeholders})
-         AND NOT EXISTS (SELECT 1 FROM transactions WHERE utilisateur_id = utilisateurs.id)`
+      "SELECT utilisateur_id, SUM(montant) AS total FROM transactions WHERE reference = 'SOLDE_DEMO' GROUP BY utilisateur_id"
+    )
+    .all();
+  const setReferenceTx = db.prepare(
+    "UPDATE transactions SET reference = ? WHERE utilisateur_id = ? AND reference = 'SOLDE_DEMO'"
+  );
+  for (const row of lignesSoldeDemo) {
+    const ref = `PAY-DEMO-${row.utilisateur_id}`;
+    insertPaiementSimule.run(
+      row.utilisateur_id,
+      row.total,
+      qTel.get(row.utilisateur_id)?.telephone || null,
+      ref,
+      `SIM-${ref}`
+    );
+    setReferenceTx.run(ref, row.utilisateur_id);
+  }
+
+  const anciennes = db
+    .prepare(
+      `SELECT t.* FROM taches t
+       JOIN utilisateurs u ON u.id = t.client_id
+       WHERE t.statut_paiement = 'aucun' AND u.telephone IN (${placeholders})`
     )
     .all(...demoPhones);
-  const insertRecharge = db.prepare(
-    "INSERT INTO transactions (utilisateur_id, type, montant, reference) VALUES (?, 'recharge', ?, 'SOLDE_DEMO')"
-  );
-  const setSolde = db.prepare('UPDATE utilisateurs SET solde = ? WHERE id = ?');
-  for (const u of aGranter) {
-    insertRecharge.run(u.id, config.soldeDepartDemo);
-    setSolde.run(config.soldeDepartDemo, u.id);
+
+  // 2) Fonds réels nécessaires : si le solde journalisé du client de démo ne
+  //    couvre pas les budgets à bloquer, on comble par une recharge Mobile
+  //    Money simulée (jamais de débit à découvert).
+  const besoin = new Map();
+  for (const t of anciennes) {
+    if (aBlocage.get(t.id)) continue;
+    besoin.set(t.client_id, (besoin.get(t.client_id) || 0) + t.budget);
   }
+  const qSolde = db.prepare('SELECT solde FROM utilisateurs WHERE id = ?');
+  for (const [clientId, total] of besoin) {
+    const manque = total - (qSolde.get(clientId)?.solde ?? 0);
+    if (manque > 0) {
+      rechargerCompteDemo(
+        clientId,
+        qTel.get(clientId)?.telephone || null,
+        manque,
+        `PAY-DEMO-TOP-${clientId}`
+      );
+    }
+  }
+  if (!anciennes.length) return;
+  tx(() => {
+    for (const t of anciennes) {
+      if (aBlocage.get(t.id)) continue; // déjà corrigée
+      if (t.statut === 'terminee' && t.travailleur_id) {
+        const commission = Math.floor((t.budget * config.commissionPct) / 100);
+        const net = t.budget - commission;
+        debitSolde.run(t.budget, t.client_id);
+        insertTx.run(t.client_id, t.id, 'blocage', t.budget, `TACHE-${t.id}`);
+        creditSolde.run(net, t.travailleur_id);
+        insertTx.run(t.travailleur_id, t.id, 'liberation', net, `TACHE-${t.id}`);
+        if (adminId) {
+          creditSolde.run(commission, adminId);
+          insertTx.run(adminId, t.id, 'commission', commission, `TACHE-${t.id}`);
+        }
+        db.prepare(
+          "UPDATE taches SET statut_paiement = 'libere', montant_bloque = 0 WHERE id = ?"
+        ).run(t.id);
+      } else if (['en_attente', 'en_cours', 'a_valider'].includes(t.statut)) {
+        debitSolde.run(t.budget, t.client_id);
+        insertTx.run(t.client_id, t.id, 'blocage', t.budget, `TACHE-${t.id}`);
+        db.prepare(
+          "UPDATE taches SET montant_bloque = ?, statut_paiement = 'bloque' WHERE id = ?"
+        ).run(t.budget, t.id);
+      } else {
+        // annulee / litige ancien : soldée sans mouvement de fonds.
+        db.prepare(
+          "UPDATE taches SET statut_paiement = 'rembourse', montant_bloque = 0 WHERE id = ?"
+        ).run(t.id);
+      }
+    }
+  });
 }
 
-// --- Comptes de démo : considérés comme ayant un WhatsApp vérifié ---
-db.exec(`
-  UPDATE utilisateurs SET whatsapp = telephone, whatsapp_verifie = 1
-  WHERE whatsapp_verifie = 0
-    AND telephone IN ('670000010','670000011','670000012','670000013','670000020','670000021','670000022')
-`);
+// --- Environnement ---
+// Comptes et annonces de démonstration (mots de passe faibles connus, recharges
+// simulées) : uniquement en développement. En production la base démarre vide,
+// seul le compte administrateur (mot de passe aléatoire) est créé.
+if (process.env.NODE_ENV !== 'production') {
+  seedDemoData();
+  migrerTachesDemo();
+
+  // --- Comptes de démo : considérés comme ayant un WhatsApp vérifié ---
+  db.exec(`
+    UPDATE utilisateurs SET whatsapp = telephone, whatsapp_verifie = 1
+    WHERE whatsapp_verifie = 0
+      AND telephone IN ('670000010','670000011','670000012','670000013','670000020','670000021','670000022')
+  `);
+}
 
 export default db;

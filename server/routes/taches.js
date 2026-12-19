@@ -257,8 +257,11 @@ router.post('/:id/litige', (req, res) =>
 router.get('/:id', (req, res) => {
   const tache = db
     .prepare(
-      `SELECT t.*, u.nom AS client_nom, u.prenom AS client_prenom, u.telephone AS client_tel
-       FROM taches t JOIN utilisateurs u ON u.id = t.client_id
+      `SELECT t.*, u.nom AS client_nom, u.prenom AS client_prenom, u.telephone AS client_tel,
+              wt.nom AS travailleur_nom, wt.prenom AS travailleur_prenom, wt.photo AS travailleur_photo
+       FROM taches t
+       JOIN utilisateurs u ON u.id = t.client_id
+       LEFT JOIN utilisateurs wt ON wt.id = t.travailleur_id
        WHERE t.id = ?`
     )
     .get(req.params.id);

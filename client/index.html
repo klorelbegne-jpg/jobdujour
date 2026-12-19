@@ -9,14 +9,34 @@
       content="Job du Jour — La plateforme des petits boulots à Yaoundé. Trouve une tâche du jour, postule en 1 clic, sois payé le jour même. Paiement espèces, Orange Money, MTN MoMo."
     />
     <link rel="icon" type="image/svg+xml" href="/assets/images/logo_job_du_jour_icon.svg" />
-    <link rel="apple-touch-icon" href="/assets/images/logo_job_du_jour_icon.svg" />
+    <link rel="apple-touch-icon" href="/assets/images/icon-192.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- Style critique inline : peint immédiatement le fond de la marque pour
+         éviter tout flash de contenu non stylé avant le chargement du bundle
+         CSS (le navigateur n'attend plus la feuille externe pour premier rendu). -->
+    <style>
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+        background-color: #0b2c4a;
+      }
+    </style>
+    <!-- Polices non bloquantes : chargées après le premier rendu (swap). -->
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
       rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+      media="print"
+      onload="this.media='all'"
     />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+      />
+    </noscript>
     <title>Job du Jour — Trouve ton Job du Jour</title>
   </head>
   <body>

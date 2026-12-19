@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { auth, requireRole } from '../middleware.js';
 import { handle, handleAsync } from '../http.js';
 import * as escrow from '../services/escrow.js';
+import * as paiement from '../services/paiement.js';
 
 const router = Router();
 router.use(auth);
@@ -14,6 +15,33 @@ router.get('/', (req, res) =>
 // GET /api/portefeuille/paiements — paiements récents (statuts Mobile Money)
 router.get('/paiements', (req, res) =>
   handle(res, () => ({ paiements: escrow.listerPaiements(req.user.id, req.query.limit) }))
+);
+
+// GET /api/portefeuille/paiements/:reference/verifier — sonde le statut RÉEL
+// du paiement auprès du prestataire (Orange Money / MTN MoMo via CinetPay) et
+// crédite le portefeuille uniquement sur confirmation conforme (montant,
+// devise). Réservé au propriétaire du paiement.
+router.get('/paiements/:reference/verifier', (req, res) =>
+  handleAsync(res, async () => {
+    const p = paiement.getPaiement(req.params.reference);
+    if (!p || p.utilisateur_id !== req.user.id) {
+      const err = new Error('Paiement introuvable');
+      err.status = 404;
+      throw err;
+    }
+    const verdict = await paiement.verifierEtConfirmer(req.params.reference);
+    if (verdict.statut === 'reussi') escrow.appliquerEffetPaiement(verdict.reference);
+    return {
+      paiement: {
+        reference: verdict.reference,
+        statut: verdict.statut,
+        motif: verdict.motif,
+        montant: verdict.montant,
+        payment_url: verdict.payment_url,
+        solde: escrow.getPortefeuille(req.user.id).solde,
+      },
+    };
+  })
 );
 
 // POST /api/portefeuille/recharger — { montant, moyen, numero } (client)

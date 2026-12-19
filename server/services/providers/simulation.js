@@ -1,6 +1,6 @@
 // Provider simulé — succès immédiat, aucun appel réseau.
-// Permet de tester tout le pipeline (paiements, webhook, effet sur solde)
-// sans compte marchand. En production, PAIEMENT_MODE=cinpay (ou autre).
+// Réservé au développement local (escrow refuse tout paiement simulé en
+// production) : permet de tester le pipeline sans compte marchand.
 
 export async function initier({ reference, montant }) {
   return {
@@ -9,6 +9,11 @@ export async function initier({ reference, montant }) {
     payment_url: null,
     raw: { simulated: true, montant },
   };
+}
+
+// Sondage : un paiement simulé est réputé réglé dès l'initiation.
+export async function verifierStatut() {
+  return { statut: 'reussi', montant: null, motif: null };
 }
 
 // Jamais utilisé : la confirmation est directe à l'initiation.

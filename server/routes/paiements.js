@@ -18,5 +18,7 @@ webhookRouter.post('/', async (req, res) => {
     res.status(500).json({ error: 'Erreur interne' });
   }
 });
+// GET — confort : certains prestataires sondent notify_url en GET.
+webhookRouter.get('/', (req, res) => res.json({ ok: true }));
 
 export default webhookRouter;

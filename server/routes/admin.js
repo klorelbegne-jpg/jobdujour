@@ -54,6 +54,14 @@ router.get('/litiges', (req, res) => {
        ORDER BY (l.statut = 'ouvert') DESC, l.id DESC`
     )
     .all();
+  // Joint les photos de preuve déposées par le travailleur (aide à trancher).
+  const qPreuves = db.prepare(
+    `SELECT p.id, p.photo, p.commentaire, p.date_creation,
+            u.nom AS auteur_nom, u.prenom AS auteur_prenom
+     FROM preuves p JOIN utilisateurs u ON u.id = p.utilisateur_id
+     WHERE p.tache_id = ? ORDER BY p.id ASC`
+  );
+  for (const l of rows) l.preuves = qPreuves.all(l.tache_id);
   res.json(rows);
 });
 

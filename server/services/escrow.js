@@ -93,6 +93,18 @@ export function appliquerEffetPaiement(reference) {
   });
 }
 
+// Aucun argent ne peut être « fabriqué » en production : le mode simulation
+// (succès immédiat sans débit réel d'un portefeuille Mobile Money) y est refusé.
+function assertPaiementProduction() {
+  if (process.env.NODE_ENV === 'production' && config.paiementMode === 'simulation') {
+    fail(
+      'PAIEMENT_NON_CONFIGURE',
+      'Paiements réels obligatoires en production : configurez PAIEMENT_MODE et les identifiants du prestataire (CinetPay).',
+      503
+    );
+  }
+}
+
 function validerMoyenNumero(moyen, numero) {
   const m = estMoyenValide(moyen) ? moyen : 'orange_money';
   if (m === 'especes') return { moyen: m, numero: null };
@@ -104,6 +116,7 @@ function validerMoyenNumero(moyen, numero) {
 }
 
 export async function recharger({ clientId, montant, moyen, numero }) {
+  assertPaiementProduction();
   if (!isPosInt(montant)) fail('MONTANT_INVALIDE', 'Le montant doit être un entier positif.');
   if (montant > config.rechargeMax) {
     fail('MONTANT_TOO_HIGH', `La recharge est plafonnée à ${config.rechargeMax} FCFA.`);
@@ -124,6 +137,7 @@ export async function recharger({ clientId, montant, moyen, numero }) {
 }
 
 export async function demanderRetrait({ workerId, montant, moyen, numero }) {
+  assertPaiementProduction();
   if (!isPosInt(montant)) fail('MONTANT_INVALIDE', 'Le montant doit être un entier positif.');
   if (montant < config.retraitMin) {
     fail('MONTANT_TOO_LOW', `Le retrait minimum est de ${config.retraitMin} FCFA.`);
@@ -247,6 +261,13 @@ export function declarerFin({ workerId, tacheId }) {
     if (tache.travailleur_id !== workerId) fail('NON_AUTORISE', "Vous n'êtes pas le travailleur retenu.", 403);
     if (tache.statut !== 'en_cours' || tache.statut_paiement !== 'bloque') {
       fail('ETAT_INVALIDE', "Cette tâche ne peut pas être déclarée terminée.", 409);
+    }
+    // Vérification : au moins une photo de preuve du travail réalisé.
+    const nbPreuves = db
+      .prepare('SELECT COUNT(*) AS n FROM preuves WHERE tache_id = ? AND utilisateur_id = ?')
+      .get(tacheId, workerId).n;
+    if (nbPreuves === 0) {
+      fail('PREUVE_MANQUANTE', 'Ajoutez au moins une photo de preuve avant de déclarer la tâche terminée.');
     }
     db.prepare(
       "UPDATE taches SET statut = 'a_valider', date_declaration_fin = ? WHERE id = ?"

@@ -299,6 +299,66 @@ export default function Home() {
         </section>
       )}
 
+      {/* ================= GARANTIES ================= */}
+      <section className="border-y border-slate-200 bg-white py-16">
+        <div className="mx-auto max-w-6xl px-4">
+          <Reveal className="mb-10 text-center">
+            <div className="mb-3 flex items-center justify-center gap-2">
+              <span className="h-px w-6 bg-orange-400" />
+              <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-orange-600">
+                Vos garanties
+              </span>
+              <span className="h-px w-6 bg-orange-400" />
+            </div>
+            <h2 className="font-display text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
+              Un cadre sécurisé, du début à la fin
+            </h2>
+            <p className="mx-auto mt-3 max-w-xl text-slate-500">
+              Chaque mission est protégée : fonds bloqués, preuves photo et médiation
+              en cas de désaccord.
+            </p>
+          </Reveal>
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              {
+                icon: 'shield',
+                t: 'Paiement séquestré',
+                d: "Le budget est bloqué sur le portefeuille du client dès la publication. Le travailleur n'est payé qu'après validation.",
+                tone: 'bg-brand-50 text-brand-700',
+              },
+              {
+                icon: 'camera',
+                t: 'Preuves photo obligatoires',
+                d: 'Le travailleur dépose des photos du travail réalisé avant de déclarer la fin. Le client vérifie avant de payer.',
+                tone: 'bg-emerald-50 text-emerald-700',
+              },
+              {
+                icon: 'message',
+                t: 'Discussion privée',
+                d: 'Client et travailleur échangent en messages privés pour préciser la mission, sans exposer leurs numéros.',
+                tone: 'bg-violet-50 text-violet-700',
+              },
+              {
+                icon: 'badge',
+                t: 'Litige arbitré',
+                d: "En cas de désaccord, un administrateur examine les preuves et tranche : remboursement, libération ou partage.",
+                tone: 'bg-orange-50 text-orange-700',
+              },
+            ].map((g, i) => (
+              <Reveal key={g.t} delay={i * 90}>
+                <Spotlight className="card-hover group h-full p-6">
+                  <div className={`mb-4 flex h-11 w-11 items-center justify-center rounded-xl transition-transform group-hover:scale-110 ${g.tone}`}>
+                    <Icon name={g.icon} size={20} />
+                  </div>
+                  <h3 className="font-display text-base font-bold text-slate-900">{g.t}</h3>
+                  <p className="mt-1.5 text-sm leading-relaxed text-slate-500">{g.d}</p>
+                </Spotlight>
+              </Reveal>
+            ))}
+          </div>
+        </div>
+      </section>
+
       {/* ================= CTA FINAL ================= */}
       <section className="mx-auto max-w-6xl px-4 pb-20">
         <Reveal>

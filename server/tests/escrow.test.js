@@ -69,6 +69,13 @@ function accepter(tacheId, workerId) {
 }
 
 const getTache = (id) => db.prepare('SELECT * FROM taches WHERE id = ?').get(id);
+
+// declarerFin exige au moins une photo de preuve : on en dépose une factice.
+function preuve(tacheId, workerId) {
+  db.prepare(
+    "INSERT INTO preuves (tache_id, utilisateur_id, photo) VALUES (?, ?, '/uploads/test.jpg')"
+  ).run(tacheId, workerId);
+}
 const getSolde = (id) => db.prepare('SELECT solde FROM utilisateurs WHERE id = ?').get(id).solde;
 
 // Somme signée des transactions d'un utilisateur (doit toujours == solde).
@@ -112,10 +119,13 @@ test('cycle complet + double validation idempotente', () => {
   const client = makeUser('client', 50000);
   const worker = makeUser('travailleur', 0);
   const plateforme = db.prepare("SELECT id FROM utilisateurs WHERE role='admin' LIMIT 1").get().id;
+  const soldePlateformeAvant = getSolde(plateforme);
 
   const { id } = publier(client, 20000);
   postuler(id, worker);
   accepter(id, worker);
+
+  preuve(id, worker);
 
   escrow.declarerFin({ workerId: worker, tacheId: id });
   assert.equal(getTache(id).statut, 'a_valider');
@@ -129,7 +139,7 @@ test('cycle complet + double validation idempotente', () => {
   assert.equal(t.statut_paiement, 'libere');
   assert.equal(t.montant_bloque, 0);
   assert.equal(getSolde(worker), 18000);
-  assert.equal(getSolde(plateforme), 2000);
+  assert.equal(getSolde(plateforme), soldePlateformeAvant + 2000);
   assert.equal(getSolde(client), 30000); // déjà débité au blocage
   assert.equal(signedSum(worker), getSolde(worker));
   assert.equal(signedSum(client), getSolde(client));
@@ -140,6 +150,22 @@ test('cycle complet + double validation idempotente', () => {
     (e) => e.code === 'DEJA_VALIDE'
   );
   assert.equal(getSolde(worker), 18000);
+});
+
+test('fin de tâche refusée sans photo de preuve', () => {
+  const client = makeUser('client', 50000);
+  const worker = makeUser('travailleur', 0);
+  const { id } = publier(client, 10000);
+  postuler(id, worker);
+  accepter(id, worker);
+  assert.throws(
+    () => escrow.declarerFin({ workerId: worker, tacheId: id }),
+    (e) => e.code === 'PREUVE_MANQUANTE'
+  );
+  assert.equal(getTache(id).statut, 'en_cours');
+  preuve(id, worker);
+  escrow.declarerFin({ workerId: worker, tacheId: id });
+  assert.equal(getTache(id).statut, 'a_valider');
 });
 
 test('annulation avant acceptation : remboursement intégral', () => {
@@ -189,6 +215,7 @@ test('libération automatique après délai', () => {
   const { id } = publier(client, 10000);
   postuler(id, worker);
   accepter(id, worker);
+  preuve(id, worker);
   escrow.declarerFin({ workerId: worker, tacheId: id });
 
   // Force la déclaration de fin à il y a 25 h (> 24 h par défaut).
@@ -213,6 +240,7 @@ test('litige : fonds bloqués puis tranchés (rembourser / liberer / partager)',
   const t1 = publier(c1, 20000).id;
   postuler(t1, w1);
   accepter(t1, w1);
+  preuve(t1, w1);
   escrow.declarerFin({ workerId: w1, tacheId: t1 });
   const l1 = escrow.ouvrirLitige({ userId: c1, tacheId: t1, motif: 'Travail incomplet' });
   assert.equal(getTache(t1).statut_paiement, 'litige');
@@ -230,6 +258,7 @@ test('litige : fonds bloqués puis tranchés (rembourser / liberer / partager)',
   const t2 = publier(c2, 20000).id;
   postuler(t2, w2);
   accepter(t2, w2);
+  preuve(t2, w2);
   escrow.declarerFin({ workerId: w2, tacheId: t2 });
   const l2 = escrow.ouvrirLitige({ userId: w2, tacheId: t2, motif: 'Client de mauvaise foi' });
   escrow.trancherLitige({ litigeId: l2.litige_id, decision: 'liberer' });
@@ -241,6 +270,7 @@ test('litige : fonds bloqués puis tranchés (rembourser / liberer / partager)',
   const t3 = publier(c3, 20000).id;
   postuler(t3, w3);
   accepter(t3, w3);
+  preuve(t3, w3);
   escrow.declarerFin({ workerId: w3, tacheId: t3 });
   const l3 = escrow.ouvrirLitige({ userId: c3, tacheId: t3, motif: 'Désaccord' });
   escrow.trancherLitige({ litigeId: l3.litige_id, decision: 'partager' });
@@ -280,4 +310,112 @@ test('recharge et retrait : plafond, minimum et cohérence du solde', async () =
   await escrow.demanderRetrait({ workerId: worker, montant: 2000, moyen: 'especes' });
   assert.equal(getSolde(worker), 3000);
   assert.equal(signedSum(worker), getSolde(worker));
+});
+
+test('recharge : prestataire confirmé avant tout crédit de solde', async () => {
+  const client = makeUser('client', 0);
+  await escrow.recharger({ clientId: client, montant: 5000, moyen: 'especes' });
+  const p = db.prepare('SELECT * FROM paiements WHERE utilisateur_id = ? ORDER BY id DESC LIMIT 1').get(client);
+  assert.equal(p.type, 'recharge');
+  assert.equal(p.statut, 'reussi');
+  assert.equal(p.effet_applique, 1);
+  assert.equal(getSolde(client), 5000);
+  assert.equal(signedSum(client), getSolde(client));
+});
+
+test('paiement simulé interdit en production', async () => {
+  const client = makeUser('client', 0);
+  process.env.NODE_ENV = 'production';
+  try {
+    await assert.rejects(
+      () => escrow.recharger({ clientId: client, montant: 5000, moyen: 'especes' }),
+      (e) => e.code === 'PAIEMENT_NON_CONFIGURE'
+    );
+  } finally {
+    process.env.NODE_ENV = '';
+  }
+  assert.equal(getSolde(client), 0);
+});
+
+test('données de démo : budgets adossés à des recharges réelles (file paiements)', () => {
+  // Aucun solde fictif : plus aucune ligne 'SOLDE_DEMO' dans le journal.
+  const fictifs = db.prepare("SELECT COUNT(*) AS n FROM transactions WHERE reference = 'SOLDE_DEMO'").get().n;
+  assert.equal(fictifs, 0);
+  // Chaque budget bloqué d'une tâche de démo est couvert par des recharges
+  // confirmées ('reussi', effet appliqué) du client concerné.
+  const demoPhones = ['670000010', '670000011', '670000012', '670000013'];
+  for (const tel of demoPhones) {
+    const u = db.prepare('SELECT id FROM utilisateurs WHERE telephone = ?').get(tel);
+    const recharge = db
+      .prepare("SELECT COALESCE(SUM(montant), 0) AS s FROM paiements WHERE utilisateur_id = ? AND type = 'recharge' AND statut = 'reussi' AND effet_applique = 1")
+      .get(u.id).s;
+    const bloque = db
+      .prepare("SELECT COALESCE(SUM(montant), 0) AS s FROM transactions WHERE utilisateur_id = ? AND type = 'blocage'")
+      .get(u.id).s;
+    assert.ok(recharge >= bloque, `recharges (${recharge}) < budgets bloqués (${bloque}) pour ${tel}`);
+    // Les recharges du journal référencent bien un paiement confirmé.
+    const refs = db
+      .prepare("SELECT DISTINCT reference FROM transactions WHERE utilisateur_id = ? AND type = 'recharge'")
+      .all(u.id);
+    for (const { reference } of refs) {
+      const p = db
+        .prepare("SELECT statut, effet_applique FROM paiements WHERE reference = ? AND type = 'recharge'")
+        .get(reference);
+      assert.ok(p, `recharge sans paiement associé (${reference})`);
+      assert.equal(p.statut, 'reussi');
+      assert.equal(p.effet_applique, 1);
+    }
+  }
+});
+
+test('données de démo : budgets réellement bloqués et soldes expliqués', () => {
+  // Chaque tâche fictive est dans un état escrow cohérent (jamais 'aucun').
+  const demoPhones = ['670000010', '670000011', '670000012', '670000013'];
+  const marques = demoPhones.map(() => '?').join(',');
+  const taches = db
+    .prepare(
+      `SELECT t.statut, t.statut_paiement, t.montant_bloque, t.budget
+       FROM taches t JOIN utilisateurs u ON u.id = t.client_id
+       WHERE u.telephone IN (${marques})`
+    )
+    .all(...demoPhones);
+  assert.ok(taches.length >= 10, 'annonces de démonstration attendues');
+  for (const t of taches) {
+    assert.ok(
+      ['bloque', 'libere'].includes(t.statut_paiement),
+      `statut_paiement inattendu : ${t.statut_paiement}`
+    );
+    if (t.statut_paiement === 'bloque') {
+      assert.equal(t.montant_bloque, t.budget);
+      assert.ok(['en_attente', 'en_cours', 'a_valider'].includes(t.statut));
+    } else {
+      assert.equal(t.montant_bloque, 0);
+      assert.equal(t.statut, 'terminee');
+    }
+  }
+  // La tâche terminée de démo a payé le travailleur (net de commission).
+  const sarah = db.prepare("SELECT id, solde FROM utilisateurs WHERE telephone = '670000022'").get();
+  const netAttendu = 8000 - Math.floor((8000 * config.commissionPct) / 100);
+  assert.equal(sarah.solde, netAttendu);
+  // Invariant global : pour tout compte, somme signée des transactions == solde.
+  for (const u of db.prepare('SELECT id, solde FROM utilisateurs').all()) {
+    assert.equal(signedSum(u.id), u.solde, `journal incohérent pour l'utilisateur ${u.id}`);
+  }
+});
+
+test('données de démo : la tâche en cours parcourt le cycle escrow complet', () => {
+  // La tâche "Maçonnerie" seedée en_cours doit pouvoir être terminée puis validée.
+  const tache = db
+    .prepare("SELECT t.id, t.client_id, t.travailleur_id FROM taches t JOIN utilisateurs u ON u.id = t.client_id WHERE t.statut = 'en_cours' AND u.telephone = '670000010'")
+    .get();
+  assert.ok(tache, 'tâche de démo en cours attendue');
+  const soldeClientAvant = getSolde(tache.client_id);
+  const soldeWorkerAvant = getSolde(tache.travailleur_id);
+  preuve(tache.id, tache.travailleur_id);
+  escrow.declarerFin({ workerId: tache.travailleur_id, tacheId: tache.id });
+  const r = escrow.valider({ clientId: tache.client_id, tacheId: tache.id });
+  const budget = getTache(tache.id).budget;
+  assert.equal(r.net, budget - Math.floor((budget * config.commissionPct) / 100));
+  assert.equal(getSolde(tache.travailleur_id), soldeWorkerAvant + r.net);
+  assert.equal(getSolde(tache.client_id), soldeClientAvant); // déjà débité au blocage
 });

@@ -15,6 +15,8 @@ import positionRoutes from './routes/position.js';
 import photoRoutes from './routes/photo.js';
 import paiementWebhook, { webhookRouter as paiementWebhookRaw } from './routes/paiements.js';
 import whatsappRoutes, { webhookRouter as whatsappWebhook } from './routes/whatsapp.js';
+import messagesRoutes from './routes/messages.js';
+import preuvesRoutes from './routes/preuves.js';
 import { autoValidation } from './services/escrow.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -45,7 +47,7 @@ app.use('/api/whatsapp/webhook', express.raw({ type: '*/*' }), whatsappWebhook);
 // Webhook paiements (signature provider) : corps brut également.
 app.use('/api/paiements/webhook', express.raw({ type: '*/*' }), paiementWebhookRaw);
 
-app.use(express.json({ limit: '256kb' }));
+app.use(express.json({ limit: '1mb' }));
 
 app.get('/api/health', (req, res) => res.json({ ok: true, service: 'job-du-jour' }));
 
@@ -59,6 +61,8 @@ app.use('/api/portefeuille', portefeuilleRoutes);
 app.use('/api/position', positionRoutes);
 app.use('/api/photo', photoRoutes);
 app.use('/api/whatsapp', whatsappRoutes);
+app.use('/api/taches', messagesRoutes);
+app.use('/api/taches', preuvesRoutes);
 
 // 404 JSON pour toute route /api inconnue (toutes méthodes).
 app.use('/api', (req, res) => res.status(404).json({ error: 'Route API introuvable' }));

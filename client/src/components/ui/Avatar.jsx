@@ -1,3 +1,5 @@
+import { mediaUrl } from '../../api';
+
 const sizes = {
   sm: 'h-8 w-8 text-xs',
   md: 'h-10 w-10 text-sm',
@@ -18,7 +20,7 @@ export default function Avatar({ name = '', src = '', size = 'md', className = '
       className={`flex shrink-0 items-center justify-center rounded-full bg-brand-100 font-bold text-brand-800 ${sizes[size]} ${className}`}
     >
       {src ? (
-        <img src={src} alt="" className="h-full w-full rounded-full object-cover" />
+        <img src={mediaUrl(src)} alt="" className="h-full w-full rounded-full object-cover" />
       ) : (
         initials
       )}

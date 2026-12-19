@@ -8,6 +8,15 @@ export function getToken() {
   return localStorage.getItem('token');
 }
 
+// Les fichiers uploadés (/uploads/…) sont servis par l'API, pas par le frontend.
+// En prod VITE_API_URL pointe vers le backend : on préfixe les chemins relatifs.
+export function mediaUrl(path) {
+  if (!path) return '';
+  if (/^https?:\/\//.test(path)) return path;
+  const base = import.meta.env.VITE_API_URL?.replace(/\/$/, '');
+  return base ? `${base}${path}` : path;
+}
+
 export async function api(path, options = {}) {
   const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
   const token = getToken();

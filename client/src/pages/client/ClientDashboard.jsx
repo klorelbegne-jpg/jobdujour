@@ -4,6 +4,7 @@ import { api } from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { formatFCFA, PAIEMENT, STATUT_TACHE } from '../../format';
 import PhotoUpload from '../../components/PhotoUpload';
+import PreuveGallery from '../../components/PreuveGallery';
 import {
   Button,
   Badge,
@@ -206,6 +207,24 @@ export default function ClientDashboard() {
                           <Icon name="phone" size={14} /> {t.travailleur_tel}
                         </a>
                       )}
+                      <Link
+                        to={`/conversation/${t.id}`}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-brand px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:opacity-90"
+                      >
+                        <Icon name="message" size={14} /> Discuter
+                      </Link>
+                    </div>
+                  )}
+
+                  {['a_valider', 'litige', 'terminee'].includes(t.statut) && t.travailleur_id && (
+                    <div className="mt-3">
+                      {t.statut === 'a_valider' && (
+                        <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-violet-700">
+                          <Icon name="camera" size={14} />
+                          Vérifiez les photos de preuve avant de payer.
+                        </p>
+                      )}
+                      <PreuveGallery tacheId={t.id} />
                     </div>
                   )}
 

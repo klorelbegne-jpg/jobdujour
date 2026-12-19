@@ -14,6 +14,8 @@ import {
   Icon,
   ConfirmDialog,
 } from '../../components/ui';
+import PreuveUpload from '../../components/PreuveUpload';
+import PreuveGallery from '../../components/PreuveGallery';
 
 export default function TaskDetail() {
   const { id } = useParams();
@@ -26,6 +28,7 @@ export default function TaskDetail() {
   const [confirmAction, setConfirmAction] = useState(null); // 'annuler' | 'litige'
   const [litigeMotif, setLitigeMotif] = useState('');
   const [busy, setBusy] = useState(false);
+  const [nbPreuves, setNbPreuves] = useState(0);
 
   const load = useCallback(async () => {
     try {
@@ -225,6 +228,36 @@ export default function TaskDetail() {
             </div>
           )}
 
+          {isRetenu && tache.travailleur_id && (
+            <Link
+              to={`/conversation/${tache.id}`}
+              className="flex items-center justify-between gap-3 rounded-2xl border border-brand-200 bg-brand-50/60 p-4 transition-colors hover:bg-brand-50"
+            >
+              <span className="flex items-center gap-3">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-brand text-white">
+                  <Icon name="message" size={18} />
+                </span>
+                <span>
+                  <span className="block text-sm font-bold text-slate-900">
+                    Discuter avec votre client
+                  </span>
+                  <span className="block text-xs text-slate-500">
+                    Messages privés pour préciser la mission
+                  </span>
+                </span>
+              </span>
+              <Icon name="arrow-right" size={18} className="text-brand-600" />
+            </Link>
+          )}
+
+          {tache.statut === 'en_cours' && isRetenu && (
+            <PreuveUpload tacheId={tache.id} onChange={setNbPreuves} />
+          )}
+
+          {(tache.statut === 'a_valider' || tache.statut === 'litige' || tache.statut === 'terminee') && (
+            <PreuveGallery tacheId={tache.id} titre="Vos preuves déposées" />
+          )}
+
           <ErrorBanner>{error}</ErrorBanner>
 
           {tache.statut === 'en_attente' && !applied && (
@@ -239,9 +272,20 @@ export default function TaskDetail() {
           )}
           {tache.statut === 'en_cours' && isRetenu && (
             <>
-              <Button variant="accent" size="lg" className="w-full" onClick={() => setConfirmFin(true)}>
+              <Button
+                variant="accent"
+                size="lg"
+                className="w-full"
+                onClick={() => setConfirmFin(true)}
+                disabled={nbPreuves === 0}
+              >
                 <Icon name="check-circle" size={18} /> J'ai terminé
               </Button>
+              {nbPreuves === 0 && (
+                <p className="-mt-2 text-center text-xs text-slate-500">
+                  Ajoutez au moins une photo de preuve pour déclarer la fin.
+                </p>
+              )}
               <div className="mt-3 grid grid-cols-2 gap-2">
                 <Button variant="secondary" size="sm" onClick={() => setConfirmAction('annuler')}>
                   Annuler la tâche
@@ -284,7 +328,7 @@ export default function TaskDetail() {
       <ConfirmDialog
         open={confirmFin}
         title="Confirmer la fin de la tâche"
-        message="Le client sera invité à valider et à vous payer. Les fonds seront libérés automatiquement après délai."
+        message="Le client recevra vos photos de preuve pour vérifier le travail, puis sera invité à valider et à vous payer. Les fonds seront libérés automatiquement après délai."
         confirmLabel="J'ai terminé"
         loading={busy}
         onConfirm={declarerFin}

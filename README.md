@@ -24,21 +24,21 @@ C'est tout ! La commande `npm run dev` démarre **en même temps** :
 
 ### Compte administrateur de démonstration
 
-| Rôle  | Téléphone  | Mot de passe |
-|-------|-----------|--------------|
-| Admin | `699000000` | `admin123` |
+> **Uniquement en développement** (`NODE_ENV ≠ production`) : admin `699000000` / `admin123`.
+> En **production**, la base démarre vide et le compte administrateur reçoit un **mot de passe aléatoire**, affiché une seule fois dans les logs du serveur au premier démarrage — conservez-le.
 
 > Créez ensuite des comptes **Client** et **Travailleur** depuis la page d'inscription pour tester le parcours complet.
 
 ### Données de démonstration (publications fictives)
 
-Au premier démarrage, la base est pré-remplie avec des **annonces fictives** pour que l'application soit vivante immédiatement :
+Insérées **uniquement en développement** (en production, aucune donnée fictive ni compte à mot de passe connu n'est créé) :
 
 - **10 tâches** réparties sur les 10 catégories et les 5 quartiers (8 en attente, 1 en cours, 1 terminée).
+- **Budgets réellement bloqués** : chaque annonce fictive débite son client de démo (`statut_paiement='bloque'`, ligne `blocage`) et la tâche terminée est déjà libérée (commission + paiement net du travailleur). Le parcours séquestre — terminer, valider, annuler, litige — est donc jouable sur ces annonces.
 - **4 clients** et **3 travailleurs** de démonstration (avec compétences).
 - **7 candidatures** (en attente / acceptées) et **1 avis** (Sarah notée 5★).
 
-Comptes de démonstration (mot de passe : `pass123`) :
+Comptes de démonstration, développement uniquement (mot de passe : `pass123`) :
 
 | Rôle | Téléphone | Nom |
 |------|-----------|-----|
@@ -50,7 +50,7 @@ Comptes de démonstration (mot de passe : `pass123`) :
 | Travailleur | `670000021` | Luc Mbarga (Plomberie, Électricité) |
 | Travailleur | `670000022` | Sarah Ngo Bassong (Couture, Baby-sitting) |
 
-> Les clients de démo reçoivent un **solde de départ de 50 000 FCFA** (variable `SOLDE_DEMO`) pour tester le parcours séquestre immédiatement.
+> Chaque client de démo **recharge son portefeuille via Mobile Money simulé** (file `paiements` confirmée, puis ligne `recharge`) avant que les budgets des annonces fictives soient bloqués : aucun solde fictif, les budgets sont adossés à des recharges réellement passées par le pipeline de paiement (variable `RECHARGE_DEMO`, ex-`SOLDE_DEMO`).
 
 > Les annonces fictives ne sont insérées qu'une seule fois (si la table `taches` est vide). Pour repartir de zéro, supprimez le fichier `database.sqlite`.
 
@@ -157,19 +157,24 @@ Autres issues : `annulee` (remboursement, avec frais si annulée après acceptat
 | `RETRAIT_MIN` | `1000` | Montant minimum de retrait |
 | `RECHARGE_MAX` | `1000000` | Plafond de recharge |
 | `BUDGET_MAX` | `500000` | Plafond du budget d'une tâche |
-| `SOLDE_DEMO` | `50000` | Solde de départ des clients de démo |
+| `SOLDE_DEMO` | `50000` | Montant des recharges Mobile Money simulées des clients de démo (alias `RECHARGE_DEMO`) |
 | `JWT_SECRET` | — | Secret JWT (**obligatoire en production**) |
 | `DB_PATH` | `database.sqlite` | Chemin de la base (tests) |
 | `CORS_ORIGIN` | `*` | Origines autorisées (liste séparée par des virgules) |
 | `PORT` | `3001` | Port du serveur API |
-| `PAIEMENT_MODE` | `simulation` | `simulation` (succès immédiat) ou `cinpay` (Orange Money / MTN MoMo réel) |
+| `PAIEMENT_MODE` | `simulation` | `simulation` (développement uniquement, refusé en production) ou `cinpay` (débit réel Orange Money / MTN MoMo) |
 | `PAIEMENT_WEBHOOK_SECRET` | — | Secret de signature du webhook provider |
 | `CINPAY_API_KEY` / `CINPAY_SITE_ID` | — | Credentials CinetPay (requis si `PAIEMENT_MODE=cinpay`) |
 | `CINPAY_RETURN_URL` / `CINPAY_NOTIFY_URL` | — | URLs de retour / notification CinetPay |
 
 ### Paiements Mobile Money (séquestre)
 
-Les recharges et retraits passent par une **file de paiements** (`paiements`) : le solde n'est mouvementé qu'après confirmation (`reussi`). En `PAIEMENT_MODE=simulation` (défaut), le succès est immédiat ; en `cinpay`, le client est redirigé vers la page de paiement et CinetPay confirme via `POST /api/paiements/webhook` (signature vérifiée — jamais de confirmation non vérifiée). Le frontend affiche les statuts et sonde jusqu'à confirmation.
+Les recharges et retraits passent par une **file de paiements** (`paiements`) : le solde n'est mouvementé qu'après confirmation (`reussi`) **attestée par le prestataire**.
+
+- **Recharge réelle** (`PAIEMENT_MODE=cinpay`) : la recharge crée une session CinetPay ; le client paie sur la page sécurisée du prestataire et **son portefeuille Orange Money ou MTN MoMo est réellement débité**. Le crédit du solde n'intervient qu'après confirmation vérifiée : webhook `POST /api/paiements/webhook` (signature HMAC) **ou** sondage du statut réel via `GET /api/portefeuille/paiements/:reference/verifier` (le serveur interroge CinetPay, compare montant et devise — toute divergence est refusée avec `MONTANT_DIVERGENT` / `DEVISE_INVALIDE`). Le frontend propose « Payer maintenant » puis sonde la confirmation.
+- **Retrait** : la demande reste `en_attente` jusqu'à la confirmation du versement Mobile Money par le prestataire ; le solde du travailleur n'est débité qu'à la confirmation.
+- **Simulation** : réservée au développement (succès immédiat, aucun appel réseau) ; en production (`NODE_ENV=production`), toute recharge ou retrait en mode simulé est refusé avec `PAIEMENT_NON_CONFIGURE` — aucun argent ne peut être fabriqué.
+- Configuration CinetPay requise : `CINPAY_API_KEY`, `CINPAY_SITE_ID`, `CINPAY_RETURN_URL` (ex. `https://jobdujour.vercel.app/portefeuille`) et `CINPAY_NOTIFY_URL` (URL publique du backend + `/api/paiements/webhook`).
 
 ### Géolocalisation
 
@@ -186,7 +191,7 @@ Les recharges et retraits passent par une **file de paiements** (`paiements`) : 
 - `GET /api/admin/transactions` · `GET /api/admin/litiges` · `POST /api/admin/litiges/:id/trancher`
 - `PUT /api/position` — position GPS (client / travailleur)
 - `GET /api/taches?pres_de_moi=1&tri=distance&rayon_km=20` — proximité
-- `GET /api/portefeuille/paiements` · `POST /api/paiements/webhook` — Mobile Money
+- `GET /api/portefeuille/paiements` · `GET /api/portefeuille/paiements/:reference/verifier` · `POST /api/paiements/webhook` — Mobile Money
 
 ### Tests automatisés
 ```bash

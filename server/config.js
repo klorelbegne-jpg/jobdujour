@@ -21,8 +21,10 @@ export const config = {
   rechargeMax: intEnv('RECHARGE_MAX', 1000000),
   // Plafond du budget d'une tâche (FCFA).
   budgetMax: intEnv('BUDGET_MAX', 500000),
-  // Solde de départ offert aux clients de démonstration (FCFA).
-  soldeDepartDemo: intEnv('SOLDE_DEMO', 50000),
+  // Montant des recharges Mobile Money simulées créditées aux clients de
+  // démonstration (développement uniquement) — les budgets bloqués des annonces
+  // de démo sont adossés à ces recharges, jamais à un solde fictif.
+  soldeDepartDemo: intEnv('RECHARGE_DEMO', intEnv('SOLDE_DEMO', 50000)),
 
   // --- WhatsApp Business Cloud (Meta) ---
   // 'simulation' (défaut) : aucun appel Meta, code affiché dans la console serveur.

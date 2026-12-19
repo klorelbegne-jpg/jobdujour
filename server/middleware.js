@@ -1,7 +1,14 @@
 import jwt from 'jsonwebtoken';
 import db from './database.js';
 
-export const JWT_SECRET = process.env.JWT_SECRET || 'jobdujour_secret_a_changer';
+// Secret JWT : obligatoire en production (refus de démarrer), fallback de
+// développement uniquement hors production.
+export const JWT_SECRET =
+  process.env.JWT_SECRET ||
+  (process.env.NODE_ENV === 'production' ? null : 'jobdujour_secret_a_changer');
+if (!JWT_SECRET) {
+  throw new Error('JWT_SECRET est obligatoire : définissez la variable d’environnement.');
+}
 const qSuspendu = db.prepare('SELECT suspendu FROM utilisateurs WHERE id = ?');
 
 // Vérifie le token JWT, le compte (suspension) et attache req.user = { id, role }

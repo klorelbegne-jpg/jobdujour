@@ -43,6 +43,7 @@ export default function Portefeuille() {
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [pendingRef, setPendingRef] = useState(null);
+  const [pendingUrl, setPendingUrl] = useState(null);
   const pollRef = useRef(null);
 
   const load = useCallback(async () => {
@@ -83,27 +84,38 @@ export default function Portefeuille() {
     return () => clearInterval(pollRef.current);
   }, [load]);
 
-  // Sonde le statut d'un paiement 'en_attente' jusqu'à confirmation.
-  const watchPaiement = (reference) => {
+  // Sonde le statut RÉEL du paiement auprès du prestataire (le serveur
+  // interroge Orange Money / MTN MoMo via CinetPay) jusqu'à confirmation.
+  const verifierPaiement = async (reference) => {
+    try {
+      const r = await api(`/portefeuille/paiements/${encodeURIComponent(reference)}/verifier`);
+      await refreshUser?.();
+      return r?.paiement?.statut || 'en_attente';
+    } catch {
+      return 'en_attente';
+    }
+  };
+
+  const stopWatch = async () => {
+    clearInterval(pollRef.current);
+    setPendingRef(null);
+    setPendingUrl(null);
+    await load();
+    await refreshUser?.();
+  };
+
+  const watchPaiement = (reference, paymentUrl) => {
     setPendingRef(reference);
+    setPendingUrl(paymentUrl || null);
     clearInterval(pollRef.current);
     let tries = 0;
     pollRef.current = setInterval(async () => {
       tries += 1;
-      try {
-        const p = await api('/portefeuille/paiements');
-        setPaiements(p.paiements || []);
-        const row = (p.paiements || []).find((x) => x.reference === reference);
-        if (!row || row.statut !== 'en_attente' || tries >= 20) {
-          clearInterval(pollRef.current);
-          setPendingRef(null);
-          await load();
-          await refreshUser?.();
-        }
-      } catch {
-        /* on réessaie */
+      const statut = await verifierPaiement(reference);
+      if (statut !== 'en_attente' || tries >= 60) {
+        await stopWatch();
       }
-    }, 3000);
+    }, 5000);
   };
 
   const action = isClient ? 'recharger' : 'retrait';
@@ -126,7 +138,10 @@ export default function Portefeuille() {
       setConfirm(false);
       setMontant('');
       if (res?.statut === 'en_attente' && res?.reference) {
-        watchPaiement(res.reference);
+        // Paiement réel : le client règle sur la page du prestataire, son
+        // portefeuille Mobile Money est débité là-bas, et le solde n'est
+        // crédité qu'après confirmation vérifiée (webhook ou sondage).
+        watchPaiement(res.reference, res.payment_url);
       } else {
         await load();
         await refreshUser?.();
@@ -150,8 +165,27 @@ export default function Portefeuille() {
       <ErrorBanner>{error}</ErrorBanner>
 
       {pendingRef && (
-        <div className="mb-4 flex items-center gap-2 rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm font-medium text-orange-700">
-          <Icon name="clock" size={16} /> Paiement {pendingRef} en attente de confirmation Mobile Money…
+        <div className="mb-4 rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm font-medium text-orange-700">
+          <p className="flex items-center gap-2">
+            <Icon name="clock" size={16} /> Paiement {pendingRef} en attente de confirmation Mobile Money…
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            {pendingUrl && (
+              <a
+                href={pendingUrl}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-orange-700"
+              >
+                <Icon name="wallet" size={14} /> Payer maintenant (Orange Money / MTN MoMo)
+              </a>
+            )}
+            <button
+              type="button"
+              onClick={() => verifierPaiement(pendingRef).then((s) => s !== 'en_attente' && stopWatch())}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-orange-300 px-3 py-1.5 text-xs font-bold text-orange-700 hover:bg-orange-100"
+            >
+              J'ai payé — vérifier
+            </button>
+          </div>
         </div>
       )}
 
@@ -228,8 +262,8 @@ export default function Portefeuille() {
         </div>
         <p className="mt-2 text-xs text-slate-400">
           {isClient
-            ? 'Orange Money, MTN MoMo ou espèces — le solde n’est crédité qu’après confirmation du paiement.'
-            : 'Le retrait est envoyé sur votre numéro Mobile Money après confirmation.'}
+            ? 'Le montant est réellement débité de votre compte Orange Money ou MTN MoMo : vous validez le paiement sur la page sécurisée du prestataire, et le solde est crédité seulement après confirmation.'
+            : 'Le retrait est envoyé sur votre numéro Mobile Money après confirmation du prestataire.'}
         </p>
       </Card>
 
