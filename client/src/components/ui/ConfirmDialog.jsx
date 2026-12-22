@@ -39,14 +39,14 @@ export default function ConfirmDialog({
       aria-modal="true"
       aria-label={title}
     >
-      <div className="w-full max-w-md animate-scale-in rounded-2xl bg-white p-6 shadow-lift">
+      <div className="w-full max-w-md animate-scale-in rounded-2xl bg-white dark:bg-ink-800 p-6 shadow-lift">
         <div className="mb-3 flex items-start gap-3">
-          <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-orange-600">
+          <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-50 dark:bg-orange-500/10 text-orange-600 dark:text-orange-400">
             <Icon name="alert" size={20} />
           </span>
           <div>
-            <h2 className="font-display text-lg font-bold text-slate-900">{title}</h2>
-            {message && <p className="mt-1 text-sm leading-relaxed text-slate-500">{message}</p>}
+            <h2 className="font-display text-lg font-bold text-slate-900 dark:text-slate-100">{title}</h2>
+            {message && <p className="mt-1 text-sm leading-relaxed text-slate-500 dark:text-slate-400">{message}</p>}
           </div>
         </div>
         <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

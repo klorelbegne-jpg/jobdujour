@@ -68,7 +68,7 @@ export default function Home() {
   return (
     <div>
       {/* ================= HERO ================= */}
-      <section className="relative overflow-hidden border-b border-outline-variant/60 bg-surface text-on-surface">
+      <section className="relative overflow-hidden border-b border-outline-variant/60 dark:border-ink-600/60 bg-surface dark:bg-ink-950 text-on-surface dark:text-slate-100">
         <div className="pointer-events-none absolute inset-0" aria-hidden>
           <div className="absolute inset-0 bg-grid-light" />
           <div className="absolute -right-24 -top-28 h-96 w-96 rounded-full bg-secondary/10 blur-3xl" />
@@ -78,37 +78,37 @@ export default function Home() {
         <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-4 py-16 sm:py-24 lg:grid-cols-[1.05fr_0.95fr]">
           {/* Colonne texte */}
           <div>
-            <div className="mb-6 inline-flex items-center gap-3 rounded-full border border-outline-variant bg-surface-container-lowest px-4 py-1.5 shadow-sm">
+            <div className="mb-6 inline-flex items-center gap-3 rounded-full border border-outline-variant dark:border-ink-600 bg-surface-container-lowest dark:bg-ink-800 px-4 py-1.5 shadow-sm">
               <span className="relative flex h-2 w-2">
                 <span className="absolute inline-flex h-full w-full animate-ping-slow rounded-full bg-secondary" />
                 <span className="relative inline-flex h-2 w-2 rounded-full bg-secondary" />
               </span>
-              <span className="font-mono text-[11px] uppercase tracking-[0.22em] text-primary">
+              <span className="font-mono text-[11px] uppercase tracking-[0.22em] text-primary dark:text-brand-300">
                 Plateforme · Yaoundé · FCFA
               </span>
             </div>
 
-            <h1 className="text-balance font-display text-4xl font-bold leading-[1.03] tracking-tight text-on-surface sm:text-6xl">
+            <h1 className="text-balance font-display text-4xl font-bold leading-[1.03] tracking-tight text-on-surface dark:text-slate-100 sm:text-6xl">
               Trouve ton{' '}
               <span className="text-gradient">Job du Jour</span>
             </h1>
-            <p className="mt-5 max-w-xl text-lg text-on-surface-variant">
+            <p className="mt-5 max-w-xl text-lg text-on-surface-variant dark:text-slate-400">
               La plateforme des petits boulots à Yaoundé. Sans CV, sans piston — postule en un clic
               et sois payé le jour même.
             </p>
 
             <div className="mt-6 flex flex-wrap gap-2">
-              <span className="inline-flex items-center gap-2 rounded-full border border-outline-variant bg-surface-container-lowest px-3.5 py-1.5 text-sm font-medium text-on-surface shadow-sm">
-                <Icon name="banknote" size={14} className="text-primary" /> Espèces
+              <span className="inline-flex items-center gap-2 rounded-full border border-outline-variant dark:border-ink-600 bg-surface-container-lowest dark:bg-ink-800 px-3.5 py-1.5 text-sm font-medium text-on-surface dark:text-slate-100 shadow-sm">
+                <Icon name="banknote" size={14} className="text-primary dark:text-brand-300" /> Espèces
               </span>
-              <span className="inline-flex items-center gap-2 rounded-full border border-outline-variant bg-surface-container-lowest px-3.5 py-1.5 text-sm font-medium text-on-surface shadow-sm">
+              <span className="inline-flex items-center gap-2 rounded-full border border-outline-variant dark:border-ink-600 bg-surface-container-lowest dark:bg-ink-800 px-3.5 py-1.5 text-sm font-medium text-on-surface dark:text-slate-100 shadow-sm">
                 <span className="h-2 w-2 rounded-full bg-orange-500" /> Orange Money
               </span>
-              <span className="inline-flex items-center gap-2 rounded-full border border-outline-variant bg-surface-container-lowest px-3.5 py-1.5 text-sm font-medium text-on-surface shadow-sm">
+              <span className="inline-flex items-center gap-2 rounded-full border border-outline-variant dark:border-ink-600 bg-surface-container-lowest dark:bg-ink-800 px-3.5 py-1.5 text-sm font-medium text-on-surface dark:text-slate-100 shadow-sm">
                 <span className="h-2 w-2 rounded-full bg-yellow-400" /> MTN MoMo
               </span>
-              <span className="inline-flex items-center gap-2 rounded-full border border-outline-variant bg-surface-container-lowest px-3.5 py-1.5 text-sm font-medium text-on-surface shadow-sm">
-                <Icon name="pin" size={14} className="text-primary" /> 5 quartiers
+              <span className="inline-flex items-center gap-2 rounded-full border border-outline-variant dark:border-ink-600 bg-surface-container-lowest dark:bg-ink-800 px-3.5 py-1.5 text-sm font-medium text-on-surface dark:text-slate-100 shadow-sm">
+                <Icon name="pin" size={14} className="text-primary dark:text-brand-300" /> 5 quartiers
               </span>
             </div>
 
@@ -120,7 +120,7 @@ export default function Home() {
               </Link>
               <Link
                 to={workerTarget}
-                className="btn btn-lg border border-outline-variant bg-surface-container-lowest text-primary hover:bg-surface-container"
+                className="btn btn-lg border border-outline-variant dark:border-ink-600 bg-surface-container-lowest dark:bg-ink-800 text-primary dark:text-brand-300 hover:bg-surface-container dark:hover:bg-ink-700"
               >
                 <Icon name="award" size={18} />
                 Je cherche du travail
@@ -130,7 +130,7 @@ export default function Home() {
 
           {/* Colonne visuelle — aperçu produit flottant */}
           <div className="relative hidden h-[420px] lg:block">
-            <div className="absolute left-6 top-2 rounded-full border border-outline-variant bg-surface-container-lowest px-3 py-1 font-mono text-[10px] uppercase tracking-widest text-on-surface-variant shadow-sm backdrop-blur">
+            <div className="absolute left-6 top-2 rounded-full border border-outline-variant dark:border-ink-600 bg-surface-container-lowest dark:bg-ink-800 px-3 py-1 font-mono text-[10px] uppercase tracking-widest text-on-surface-variant dark:text-slate-400 shadow-sm backdrop-blur">
               Aperçu en direct
             </div>
             {PREVIEW.map((p, i) => (
@@ -146,23 +146,23 @@ export default function Home() {
               >
                 <Tilt max={10} className="card w-full p-4">
                   <div className="mb-2 flex items-center justify-between">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-on-surface">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-on-surface dark:text-slate-100">
                       <span className={`h-2 w-2 rounded-full ${toneDot[p.tone]}`} />
                       {p.cat}
                     </span>
                     <span className="font-mono text-sm font-bold text-secondary">
                       {p.budget.toLocaleString('fr-FR')}
-                      <span className="ml-0.5 text-[9px] text-on-surface-variant">F</span>
+                      <span className="ml-0.5 text-[9px] text-on-surface-variant dark:text-slate-400">F</span>
                     </span>
                   </div>
-                  <p className="line-clamp-1 text-sm font-medium text-on-surface">{p.titre}</p>
-                  <p className="mt-1 flex items-center gap-1 text-xs text-on-surface-variant">
+                  <p className="line-clamp-1 text-sm font-medium text-on-surface dark:text-slate-100">{p.titre}</p>
+                  <p className="mt-1 flex items-center gap-1 text-xs text-on-surface-variant dark:text-slate-400">
                     <Icon name="pin" size={12} /> {p.quartier}
                   </p>
                 </Tilt>
               </div>
             ))}
-            <div className="absolute bottom-0 right-0 flex items-center gap-2 rounded-full border border-outline-variant bg-surface-container-lowest px-4 py-2 text-xs font-semibold text-success shadow-sm">
+            <div className="absolute bottom-0 right-0 flex items-center gap-2 rounded-full border border-outline-variant dark:border-ink-600 bg-surface-container-lowest dark:bg-ink-800 px-4 py-2 text-xs font-semibold text-success shadow-sm">
               <Icon name="check-circle" size={15} /> Payé le jour même
             </div>
           </div>
@@ -170,7 +170,7 @@ export default function Home() {
       </section>
 
       {/* ================= MARQUEE COMPÉTENCES ================= */}
-      <section className="border-y border-slate-200 bg-white py-5">
+      <section className="border-y border-slate-200 dark:border-ink-700 bg-white dark:bg-ink-800 py-5">
         <div className="mx-auto mb-3 max-w-6xl px-4">
           <span className="tech-label">10 compétences disponibles</span>
         </div>
@@ -178,7 +178,7 @@ export default function Home() {
           {SKILLS.map((s) => (
             <span
               key={s}
-              className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-4 py-2 text-sm font-medium text-slate-600"
+              className="inline-flex items-center gap-2 rounded-full border border-slate-200 dark:border-ink-700 bg-slate-50 dark:bg-ink-800 px-4 py-2 text-sm font-medium text-slate-600 dark:text-slate-300"
             >
               <Icon name="sparkles" size={14} className="text-orange-500" />
               {s}
@@ -192,12 +192,12 @@ export default function Home() {
         <Reveal className="mb-12 text-center">
           <div className="mb-3 flex items-center justify-center gap-2">
             <span className="h-px w-6 bg-orange-400" />
-            <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-orange-600">
+            <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-orange-600 dark:text-orange-400">
               Protocole
             </span>
             <span className="h-px w-6 bg-orange-400" />
           </div>
-          <h2 className="font-display text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
+          <h2 className="font-display text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-4xl">
             Comment ça marche
           </h2>
         </Reveal>
@@ -218,8 +218,8 @@ export default function Home() {
                     {s.n}
                   </span>
                 </div>
-                <h3 className="font-display text-lg font-bold text-slate-900">{s.t}</h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-slate-500">{s.d}</p>
+                <h3 className="font-display text-lg font-bold text-slate-900 dark:text-slate-100">{s.t}</h3>
+                <p className="mt-1.5 text-sm leading-relaxed text-slate-500 dark:text-slate-400">{s.d}</p>
               </Spotlight>
             </Reveal>
           ))}
@@ -235,13 +235,13 @@ export default function Home() {
           ].map((s, i) => (
             <Reveal key={s.l} delay={i * 90}>
               <div className="card-hover group relative overflow-hidden rounded-2xl p-5 text-center">
-                <div className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-700 transition-transform group-hover:scale-110">
+                <div className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 dark:bg-brand-900/50 text-brand-700 dark:text-brand-300 transition-transform group-hover:scale-110">
                   <Icon name={s.icon} size={18} />
                 </div>
-                <div className="font-mono text-3xl font-extrabold text-brand-900">
+                <div className="font-mono text-3xl font-extrabold text-brand-900 dark:text-brand-300">
                   <CountUp value={s.k} />
                 </div>
-                <div className="mt-1 text-xs font-medium uppercase tracking-wide text-slate-400">
+                <div className="mt-1 text-xs font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500">
                   {s.l}
                 </div>
               </div>
@@ -256,13 +256,13 @@ export default function Home() {
           <Reveal className="mb-8 flex items-end justify-between">
             <div>
               <span className="tech-label">En ce moment</span>
-              <h2 className="mt-1 font-display text-3xl font-bold tracking-tight text-slate-900">
+              <h2 className="mt-1 font-display text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
                 Tâches disponibles à Yaoundé
               </h2>
             </div>
             <Link
               to={user?.role === 'travailleur' ? '/travailleur/taches' : '/inscription'}
-              className="hidden items-center gap-1 text-sm font-semibold text-brand-700 hover:text-brand-900 sm:inline-flex"
+              className="hidden items-center gap-1 text-sm font-semibold text-brand-700 dark:text-brand-300 hover:text-brand-900 dark:hover:text-brand-300 sm:inline-flex"
             >
               Voir toutes <Icon name="arrow-right" size={16} />
             </Link>
@@ -275,18 +275,18 @@ export default function Home() {
                 className="card-hover group block p-5"
               >
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 dark:bg-brand-900/50 px-2.5 py-1 text-xs font-semibold text-brand-700 dark:text-brand-300">
                     <Icon name="grid" size={12} /> {t.categorie}
                   </span>
-                  <span className="font-mono text-sm font-extrabold text-orange-600">
+                  <span className="font-mono text-sm font-extrabold text-orange-600 dark:text-orange-400">
                     {Number(t.budget).toLocaleString('fr-FR')}
-                    <span className="ml-0.5 text-[10px] font-medium text-slate-400">F</span>
+                    <span className="ml-0.5 text-[10px] font-medium text-slate-400 dark:text-slate-500">F</span>
                   </span>
                 </div>
-                <h3 className="line-clamp-1 font-bold text-slate-900 group-hover:text-brand-800">
+                <h3 className="line-clamp-1 font-bold text-slate-900 dark:text-slate-100 group-hover:text-brand-800 dark:group-hover:text-brand-300">
                   {t.titre}
                 </h3>
-                <p className="mt-1.5 flex items-center gap-1 text-xs text-slate-500">
+                <p className="mt-1.5 flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
                   <Icon name="pin" size={13} /> {t.quartier}
                   <span className="text-slate-300">·</span>
                   <Icon name="calendar" size={13} /> {t.date_tache}
@@ -300,20 +300,20 @@ export default function Home() {
       )}
 
       {/* ================= GARANTIES ================= */}
-      <section className="border-y border-slate-200 bg-white py-16">
+      <section className="border-y border-slate-200 dark:border-ink-700 bg-white dark:bg-ink-800 py-16">
         <div className="mx-auto max-w-6xl px-4">
           <Reveal className="mb-10 text-center">
             <div className="mb-3 flex items-center justify-center gap-2">
               <span className="h-px w-6 bg-orange-400" />
-              <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-orange-600">
+              <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-orange-600 dark:text-orange-400">
                 Vos garanties
               </span>
               <span className="h-px w-6 bg-orange-400" />
             </div>
-            <h2 className="font-display text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
+            <h2 className="font-display text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-4xl">
               Un cadre sécurisé, du début à la fin
             </h2>
-            <p className="mx-auto mt-3 max-w-xl text-slate-500">
+            <p className="mx-auto mt-3 max-w-xl text-slate-500 dark:text-slate-400">
               Chaque mission est protégée : fonds bloqués, preuves photo et médiation
               en cas de désaccord.
             </p>
@@ -350,8 +350,8 @@ export default function Home() {
                   <div className={`mb-4 flex h-11 w-11 items-center justify-center rounded-xl transition-transform group-hover:scale-110 ${g.tone}`}>
                     <Icon name={g.icon} size={20} />
                   </div>
-                  <h3 className="font-display text-base font-bold text-slate-900">{g.t}</h3>
-                  <p className="mt-1.5 text-sm leading-relaxed text-slate-500">{g.d}</p>
+                  <h3 className="font-display text-base font-bold text-slate-900 dark:text-slate-100">{g.t}</h3>
+                  <p className="mt-1.5 text-sm leading-relaxed text-slate-500 dark:text-slate-400">{g.d}</p>
                 </Spotlight>
               </Reveal>
             ))}
@@ -369,7 +369,7 @@ export default function Home() {
               aria-hidden
             />
             <div
-              className="pointer-events-none absolute -bottom-20 -left-10 h-64 w-64 rounded-full bg-white/10 blur-3xl"
+              className="pointer-events-none absolute -bottom-20 -left-10 h-64 w-64 rounded-full bg-white/10 dark:bg-ink-800/10 blur-3xl"
               aria-hidden
             />
             <div className="relative">
@@ -386,7 +386,7 @@ export default function Home() {
                 </Link>
                 <Link
                   to="/connexion"
-                  className="btn btn-lg border border-white/25 bg-white/10 text-white backdrop-blur hover:bg-white/20"
+                  className="btn btn-lg border border-white/25 bg-white/10 dark:bg-ink-800/10 text-white backdrop-blur hover:bg-white/20 dark:hover:bg-ink-800/20"
                 >
                   J'ai déjà un compte
                 </Link>

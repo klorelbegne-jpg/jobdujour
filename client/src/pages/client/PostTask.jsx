@@ -159,27 +159,27 @@ export default function PostTask() {
               />
             </Field>
           </div>
-          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
-            <Icon name="pin" size={16} className="text-brand-700" />
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 dark:border-ink-700 bg-slate-50 dark:bg-ink-800 px-4 py-3">
+            <Icon name="pin" size={16} className="text-brand-700 dark:text-brand-300" />
             {geo ? (
               <>
                 <span class="text-sm font-medium text-emerald-700">
                   Position jointe : {geo.latitude.toFixed(4)}, {geo.longitude.toFixed(4)}
                 </span>
-                <button type="button" onClick={() => setGeo(null)} className="text-xs font-semibold text-slate-500 hover:text-red-600">
+                <button type="button" onClick={() => setGeo(null)} className="text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-red-600 dark:hover:text-red-400">
                   Retirer
                 </button>
               </>
             ) : (
               <>
-                <span className="text-sm text-slate-500">Ajouter la position exacte du job (optionnel)</span>
+                <span className="text-sm text-slate-500 dark:text-slate-400">Ajouter la position exacte du job (optionnel)</span>
                 <Button type="button" variant="secondary" size="sm" onClick={locate} disabled={geoBusy}>
                   <Icon name="pin" size={15} /> {geoBusy ? 'Localisation…' : 'Utiliser ma position'}
                 </Button>
               </>
             )}
           </div>
-          {geoError && <p className="text-sm font-medium text-red-600">{geoError}</p>}
+          {geoError && <p className="text-sm font-medium text-red-600 dark:text-red-400">{geoError}</p>}
         </div>
 
         <div className="card space-y-5 p-6">
@@ -225,16 +225,16 @@ export default function PostTask() {
               <Icon name={insuffisant ? 'alert' : 'shield'} size={20} />
             </span>
             <div className="min-w-0">
-              <p className="text-sm font-bold text-slate-900">
+              <p className="text-sm font-bold text-slate-900 dark:text-slate-100">
                 {budgetNum > 0
                   ? `${formatFCFA(budgetNum)} seront bloqués sur votre portefeuille`
                   : 'Le budget sera bloqué sur votre portefeuille'}
               </p>
-              <p className="mt-0.5 text-sm text-slate-500">
+              <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
                 Solde actuel : <span className="font-mono font-semibold">{formatFCFA(solde)}</span>
               </p>
               {insuffisant && (
-                <p className="mt-1 text-sm font-medium text-red-600">
+                <p className="mt-1 text-sm font-medium text-red-600 dark:text-red-400">
                   Solde insuffisant — rechargez votre portefeuille pour publier.
                 </p>
               )}
@@ -243,7 +243,7 @@ export default function PostTask() {
         </div>
 
         <div className="flex flex-col-reverse items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-center font-mono text-[11px] uppercase tracking-wider text-slate-400 sm:text-left">
+          <p className="text-center font-mono text-[11px] uppercase tracking-wider text-slate-400 dark:text-slate-500 sm:text-left">
             Paiement : Espèces · Orange Money · MTN MoMo
           </p>
           {insuffisant ? (
@@ -264,10 +264,10 @@ export default function PostTask() {
 function SectionTitle({ icon, title }) {
   return (
     <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
-      <span className="text-brand-700">
+      <span className="text-brand-700 dark:text-brand-300">
         <Icon name={icon} size={18} />
       </span>
-      <h2 className="text-sm font-bold uppercase tracking-wide text-slate-700">{title}</h2>
+      <h2 className="text-sm font-bold uppercase tracking-wide text-slate-700 dark:text-slate-300">{title}</h2>
     </div>
   );
 }

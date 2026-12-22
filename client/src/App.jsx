@@ -132,16 +132,16 @@ export default function App() {
 
       <BottomNav />
 
-      <footer className="border-t border-outline-variant bg-surface-container-lowest">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 py-6 text-xs text-slate-500 sm:flex-row">
+      <footer className="border-t border-outline-variant dark:border-ink-600 bg-surface-container-lowest dark:bg-ink-800">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 py-6 text-xs text-slate-500 dark:text-slate-400 sm:flex-row">
           <p>
             © {new Date().getFullYear()}{' '}
-            <span className="font-semibold text-slate-700">Job du Jour</span> — Yaoundé, Cameroun
+            <span className="font-semibold text-slate-700 dark:text-slate-300">Job du Jour</span> — Yaoundé, Cameroun
           </p>
           <p className="font-mono uppercase tracking-wider">
-            Paiement : <span className="text-slate-700">Espèces</span> ·{' '}
-            <span className="text-slate-700">Orange Money</span> ·{' '}
-            <span className="text-slate-700">MTN MoMo</span>
+            Paiement : <span className="text-slate-700 dark:text-slate-300">Espèces</span> ·{' '}
+            <span className="text-slate-700 dark:text-slate-300">Orange Money</span> ·{' '}
+            <span className="text-slate-700 dark:text-slate-300">MTN MoMo</span>
           </p>
         </div>
       </footer>

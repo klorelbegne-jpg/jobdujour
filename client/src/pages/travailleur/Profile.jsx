@@ -127,7 +127,7 @@ export default function Profile() {
               <p className="mt-0.5 flex items-center gap-1.5 text-sm text-slate-300">
                 <Icon name="star" size={14} className="fill-current text-orange-400" />
                 {profil.note_moyenne ? profil.note_moyenne.toFixed(1) : 'Nouveau'}
-                <span className="text-slate-500">·</span>
+                <span className="text-slate-500 dark:text-slate-400">·</span>
                 {profil.nb_avis} avis
               </p>
               <span
@@ -144,7 +144,7 @@ export default function Profile() {
 
       <ErrorBanner>{error}</ErrorBanner>
       {msg && (
-        <div className="mb-4 rounded-xl bg-green-50 px-4 py-3 text-sm font-medium text-green-700 ring-1 ring-inset ring-green-600/15">
+        <div className="mb-4 rounded-xl bg-green-50 dark:bg-green-500/10 px-4 py-3 text-sm font-medium text-green-700 dark:text-green-400 ring-1 ring-inset ring-green-600/15">
           {msg}
         </div>
       )}
@@ -176,10 +176,10 @@ export default function Profile() {
           </div>
         </Field>
 
-        <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 p-4">
+        <div className="flex items-center justify-between rounded-xl border border-slate-200 dark:border-ink-700 bg-slate-50 dark:bg-ink-800 p-4">
           <div>
-            <p className="text-sm font-semibold text-slate-900">Disponibilité</p>
-            <p className="text-xs text-slate-500">Signale que tu es disponible aujourd'hui</p>
+            <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Disponibilité</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">Signale que tu es disponible aujourd'hui</p>
           </div>
           <label className="inline-flex cursor-pointer items-center">
             <input
@@ -189,17 +189,17 @@ export default function Profile() {
               className="peer sr-only"
             />
             <span className="relative h-7 w-12 rounded-full bg-slate-300 transition-colors peer-checked:bg-orange-500">
-              <span className="absolute left-0.5 top-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
+              <span className="absolute left-0.5 top-0.5 h-6 w-6 rounded-full bg-white dark:bg-ink-800 shadow transition-transform peer-checked:translate-x-5" />
             </span>
           </label>
         </div>
 
         {/* Position GPS */}
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+        <div className="rounded-xl border border-slate-200 dark:border-ink-700 bg-slate-50 dark:bg-ink-800 p-4">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <p className="text-sm font-semibold text-slate-900">Ma position</p>
-              <p className="text-xs text-slate-500">
+              <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Ma position</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 {profil?.latitude != null
                   ? `Partagée : ${Number(profil.latitude).toFixed(4)}, ${Number(profil.longitude).toFixed(4)}`
                   : 'Partage ta position pour voir la distance des tâches et la carte.'}

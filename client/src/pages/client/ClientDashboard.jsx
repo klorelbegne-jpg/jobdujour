@@ -161,48 +161,48 @@ export default function ClientDashboard() {
                           {STATUT_TACHE[t.statut] || t.statut}
                         </Badge>
                         <Badge tone={pa.tone}>{pa.label}</Badge>
-                        <span className="font-mono text-[11px] uppercase tracking-wider text-slate-400">
+                        <span className="font-mono text-[11px] uppercase tracking-wider text-slate-400 dark:text-slate-500">
                           #{String(t.id).padStart(3, '0')}
                         </span>
                       </div>
-                      <h3 className="truncate text-base font-bold text-slate-900">{t.titre}</h3>
-                      <p className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-slate-500">
-                        <Icon name="pin" size={15} className="text-slate-400" /> {t.quartier}
+                      <h3 className="truncate text-base font-bold text-slate-900 dark:text-slate-100">{t.titre}</h3>
+                      <p className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400">
+                        <Icon name="pin" size={15} className="text-slate-400 dark:text-slate-500" /> {t.quartier}
                         <span className="text-slate-300">·</span>
-                        <Icon name="calendar" size={15} className="text-slate-400" /> {t.date_tache}
+                        <Icon name="calendar" size={15} className="text-slate-400 dark:text-slate-500" /> {t.date_tache}
                         <span className="text-slate-300">·</span>
-                        <Icon name="clock" size={15} className="text-slate-400" /> {t.heure}
+                        <Icon name="clock" size={15} className="text-slate-400 dark:text-slate-500" /> {t.heure}
                       </p>
                     </div>
                     <div className="shrink-0 text-right">
-                      <div className="font-mono text-lg font-extrabold text-orange-600">
+                      <div className="font-mono text-lg font-extrabold text-orange-600 dark:text-orange-400">
                         {Number(t.budget).toLocaleString('fr-FR')}
-                        <span className="ml-1 text-[10px] font-medium text-slate-400">FCFA</span>
+                        <span className="ml-1 text-[10px] font-medium text-slate-400 dark:text-slate-500">FCFA</span>
                       </div>
                     </div>
                   </div>
 
                   {t.statut === 'litige' && (
-                    <p className="mt-3 flex items-center gap-1.5 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
+                    <p className="mt-3 flex items-center gap-1.5 rounded-lg bg-red-50 dark:bg-red-500/10 px-3 py-2 text-sm font-medium text-red-700 dark:text-red-400">
                       <Icon name="alert" size={16} /> Litige en cours — fonds bloqués.
                     </p>
                   )}
 
                   {(t.statut === 'en_cours' || t.statut === 'a_valider') && t.travailleur_nom && (
-                    <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
+                    <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 dark:bg-emerald-500/10 px-4 py-3">
                       <Avatar name={`${t.travailleur_prenom} ${t.travailleur_nom}`} size="sm" />
                       <div className="min-w-0 flex-1">
-                        <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
                           Travailleur retenu
                         </p>
-                        <p className="truncate text-sm font-bold text-slate-900">
+                        <p className="truncate text-sm font-bold text-slate-900 dark:text-slate-100">
                           {t.travailleur_prenom} {t.travailleur_nom}
                         </p>
                       </div>
                       {t.travailleur_tel && (
                         <a
                           href={`tel:${t.travailleur_tel}`}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-emerald-700 ring-1 ring-inset ring-emerald-600/20 hover:bg-emerald-100"
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-white dark:bg-ink-800 px-3 py-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-400 ring-1 ring-inset ring-emerald-600/20 hover:bg-emerald-100"
                         >
                           <Icon name="phone" size={14} /> {t.travailleur_tel}
                         </a>
@@ -219,7 +219,7 @@ export default function ClientDashboard() {
                   {['a_valider', 'litige', 'terminee'].includes(t.statut) && t.travailleur_id && (
                     <div className="mt-3">
                       {t.statut === 'a_valider' && (
-                        <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-violet-700">
+                        <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-violet-700 dark:text-violet-400">
                           <Icon name="camera" size={14} />
                           Vérifiez les photos de preuve avant de payer.
                         </p>
@@ -236,7 +236,7 @@ export default function ClientDashboard() {
                         onClick={() => toggleCandidatures(t.id)}
                         aria-expanded={open === t.id}
                       >
-                        <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-100 px-1.5 text-[11px] font-bold text-brand-700">
+                        <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-100 px-1.5 text-[11px] font-bold text-brand-700 dark:text-brand-300">
                           {t.nb_candidatures}
                         </span>
                         candidature{t.nb_candidatures > 1 ? 's' : ''}
@@ -270,9 +270,9 @@ export default function ClientDashboard() {
                 </div>
 
                 {open === t.id && (
-                  <div className="animate-fade-in border-t border-slate-100 bg-slate-50/60 p-5">
+                  <div className="animate-fade-in border-t border-slate-100 bg-slate-50/60 dark:bg-ink-800/60 p-5">
                     {(candidatures[t.id] || []).length === 0 ? (
-                      <p className="py-4 text-center text-sm text-slate-500">
+                      <p className="py-4 text-center text-sm text-slate-500 dark:text-slate-400">
                         Aucune candidature pour le moment.
                       </p>
                     ) : (
@@ -280,22 +280,22 @@ export default function ClientDashboard() {
                         {(candidatures[t.id] || []).map((c) => (
                           <div
                             key={c.id}
-                            className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between"
+                            className="flex flex-col gap-3 rounded-xl border border-slate-200 dark:border-ink-700 bg-white dark:bg-ink-800 p-4 sm:flex-row sm:items-center sm:justify-between"
                           >
                             <div className="flex items-center gap-3">
                               <Avatar name={`${c.prenom} ${c.nom}`} src={c.photo} />
                               <div>
-                                <p className="font-semibold text-slate-900">
+                                <p className="font-semibold text-slate-900 dark:text-slate-100">
                                   {c.prenom} {c.nom}
                                 </p>
-                                <p className="flex flex-wrap items-center gap-1 text-sm text-slate-500">
-                                  <Icon name="phone" size={14} className="text-slate-400" /> {c.telephone}
+                                <p className="flex flex-wrap items-center gap-1 text-sm text-slate-500 dark:text-slate-400">
+                                  <Icon name="phone" size={14} className="text-slate-400 dark:text-slate-500" /> {c.telephone}
                                   <span className="text-slate-300"> · </span>
                                   <Icon name="star" size={14} className="text-orange-400" />{' '}
                                   {c.note_moyenne ? Number(c.note_moyenne).toFixed(1) : 'Nouveau'}{' '}
-                                  <span className="text-slate-400">({c.nb_avis} avis)</span>
+                                  <span className="text-slate-400 dark:text-slate-500">({c.nb_avis} avis)</span>
                                 </p>
-                                <p className="mt-0.5 text-xs text-slate-400">
+                                <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">
                                   {(c.competences || []).join(' · ') || 'Aucune compétence renseignée'}
                                 </p>
                               </div>
@@ -364,15 +364,15 @@ function RateWorker({ tacheId }) {
 
   if (done) {
     return (
-      <div className="flex items-center justify-center gap-2 border-t border-slate-100 bg-green-50 px-5 py-4 text-center text-sm font-medium text-green-700">
+      <div className="flex items-center justify-center gap-2 border-t border-slate-100 bg-green-50 dark:bg-green-500/10 px-5 py-4 text-center text-sm font-medium text-green-700 dark:text-green-400">
         <Icon name="check-circle" size={18} /> Merci, ton avis a été enregistré.
       </div>
     );
   }
 
   return (
-    <form onSubmit={submit} className="border-t border-slate-100 bg-orange-50/50 p-5">
-      <p className="mb-2 text-sm font-bold text-slate-900">Note le travailleur</p>
+    <form onSubmit={submit} className="border-t border-slate-100 bg-orange-50/50 dark:bg-orange-500/10/50 p-5">
+      <p className="mb-2 text-sm font-bold text-slate-900 dark:text-slate-100">Note le travailleur</p>
       <div className="mb-3 flex gap-1">
         {[1, 2, 3, 4, 5].map((n) => (
           <button

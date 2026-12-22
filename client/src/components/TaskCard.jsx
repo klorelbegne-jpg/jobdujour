@@ -31,43 +31,43 @@ export default function TaskCard({ tache }) {
           <Badge tone={categorieTone(tache.categorie)} dot>
             {tache.categorie}
           </Badge>
-          <span className="font-mono text-sm font-bold text-orange-600">
+          <span className="font-mono text-sm font-bold text-orange-600 dark:text-orange-400">
             {Number(tache.budget).toLocaleString('fr-FR')}
-            <span className="ml-0.5 text-[10px] font-medium text-slate-400">FCFA</span>
+            <span className="ml-0.5 text-[10px] font-medium text-slate-400 dark:text-slate-500">FCFA</span>
           </span>
         </div>
 
-        <h3 className="line-clamp-2 text-base font-bold leading-snug text-slate-900 transition-colors group-hover:text-brand-800">
+        <h3 className="line-clamp-2 text-base font-bold leading-snug text-slate-900 dark:text-slate-100 transition-colors group-hover:text-brand-800 dark:group-hover:text-brand-300">
           {tache.titre}
         </h3>
 
-        <div className="mt-3 space-y-1 text-sm text-slate-500">
+        <div className="mt-3 space-y-1 text-sm text-slate-500 dark:text-slate-400">
           <p className="flex items-center gap-1.5">
-            <Icon name="pin" size={15} className="text-slate-400" />
+            <Icon name="pin" size={15} className="text-slate-400 dark:text-slate-500" />
             {tache.quartier || 'Yaoundé'}
             {tache.distance_km != null && (
-              <span className="ml-1 rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-700">
+              <span className="ml-1 rounded-full bg-brand-50 dark:bg-brand-900/50 px-2 py-0.5 text-[11px] font-semibold text-brand-700 dark:text-brand-300">
                 {formatDistance(tache.distance_km)}
               </span>
             )}
           </p>
           <p className="flex items-center gap-1.5">
-            <Icon name="calendar" size={15} className="text-slate-400" />
+            <Icon name="calendar" size={15} className="text-slate-400 dark:text-slate-500" />
             {tache.date_tache || '—'}
             <span className="text-slate-300">·</span>
-            <Icon name="clock" size={15} className="text-slate-400" />
+            <Icon name="clock" size={15} className="text-slate-400 dark:text-slate-500" />
             {tache.heure || '—'}
           </p>
         </div>
 
         <div className="mt-auto flex items-center justify-between border-t border-slate-100 pt-3 text-sm">
-          <span className="flex items-center gap-1.5 text-slate-500">
-            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-50 text-[11px] font-bold text-brand-700">
+          <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-50 dark:bg-brand-900/50 text-[11px] font-bold text-brand-700 dark:text-brand-300">
               {(tache.client_prenom || 'C')[0]}
             </span>
             {tache.client_prenom} {tache.client_nom}
           </span>
-          <span className="flex items-center gap-1 font-medium text-brand-700 opacity-0 transition-opacity group-hover:opacity-100">
+          <span className="flex items-center gap-1 font-medium text-brand-700 dark:text-brand-300 opacity-0 transition-opacity group-hover:opacity-100">
             Voir
             <Icon name="arrow-right" size={15} />
           </span>

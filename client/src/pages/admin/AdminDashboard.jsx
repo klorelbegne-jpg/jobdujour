@@ -152,7 +152,7 @@ export default function AdminDashboard() {
       </div>
 
       {/* Onglets */}
-      <div className="mb-5 flex gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1 no-scrollbar">
+      <div className="mb-5 flex gap-1 overflow-x-auto rounded-xl border border-slate-200 dark:border-ink-700 bg-white dark:bg-ink-800 p-1 no-scrollbar">
         {TABS.map((t) => (
           <button
             key={t.key}
@@ -171,15 +171,15 @@ export default function AdminDashboard() {
       {tab === 'utilisateurs' && (
         <Card className="overflow-hidden">
           <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-            <h2 className="text-sm font-bold uppercase tracking-wide text-slate-700">Utilisateurs</h2>
-            <span className="font-mono text-xs text-slate-400">{users.length} comptes</span>
+            <h2 className="text-sm font-bold uppercase tracking-wide text-slate-700 dark:text-slate-300">Utilisateurs</h2>
+            <span className="font-mono text-xs text-slate-400 dark:text-slate-500">{users.length} comptes</span>
           </div>
           {users.length === 0 ? (
             <EmptyState icon={<Icon name="users" size={26} />} title="Aucun utilisateur" />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="bg-slate-50 text-left font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                <thead className="bg-slate-50 dark:bg-ink-800 text-left font-mono text-[10px] uppercase tracking-wider text-slate-400 dark:text-slate-500">
                   <tr>
                     <th className="px-5 py-3 font-medium">Nom</th>
                     <th className="px-5 py-3 font-medium">Téléphone</th>
@@ -191,15 +191,15 @@ export default function AdminDashboard() {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {users.map((u) => (
-                    <tr key={u.id} className="transition-colors hover:bg-slate-50/60">
-                      <td className="px-5 py-3 font-semibold text-slate-900">
+                    <tr key={u.id} className="transition-colors hover:bg-slate-50/60 dark:hover:bg-ink-800/60">
+                      <td className="px-5 py-3 font-semibold text-slate-900 dark:text-slate-100">
                         {u.prenom} {u.nom}
                       </td>
-                      <td className="px-5 py-3 font-mono text-slate-600">{u.telephone}</td>
+                      <td className="px-5 py-3 font-mono text-slate-600 dark:text-slate-300">{u.telephone}</td>
                       <td className="px-5 py-3">
                         <Badge tone={roleTone[u.role] || 'slate'}>{u.role}</Badge>
                       </td>
-                      <td className="px-5 py-3 font-mono text-slate-700">{formatFCFA(u.solde)}</td>
+                      <td className="px-5 py-3 font-mono text-slate-700 dark:text-slate-300">{formatFCFA(u.solde)}</td>
                       <td className="px-5 py-3">
                         {u.suspendu ? (
                           <Badge tone="red" dot>
@@ -235,15 +235,15 @@ export default function AdminDashboard() {
       {tab === 'taches' && (
         <Card className="overflow-hidden">
           <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-            <h2 className="text-sm font-bold uppercase tracking-wide text-slate-700">Tâches</h2>
-            <span className="font-mono text-xs text-slate-400">{taches.length} tâches</span>
+            <h2 className="text-sm font-bold uppercase tracking-wide text-slate-700 dark:text-slate-300">Tâches</h2>
+            <span className="font-mono text-xs text-slate-400 dark:text-slate-500">{taches.length} tâches</span>
           </div>
           {taches.length === 0 ? (
             <EmptyState icon={<Icon name="clipboard" size={26} />} title="Aucune tâche" />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="bg-slate-50 text-left font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                <thead className="bg-slate-50 dark:bg-ink-800 text-left font-mono text-[10px] uppercase tracking-wider text-slate-400 dark:text-slate-500">
                   <tr>
                     <th className="px-5 py-3 font-medium">Titre</th>
                     <th className="px-5 py-3 font-medium">Client</th>
@@ -255,12 +255,12 @@ export default function AdminDashboard() {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {taches.map((t) => (
-                    <tr key={t.id} className="transition-colors hover:bg-slate-50/60">
-                      <td className="px-5 py-3 font-semibold text-slate-900">{t.titre}</td>
-                      <td className="px-5 py-3 text-slate-600">
+                    <tr key={t.id} className="transition-colors hover:bg-slate-50/60 dark:hover:bg-ink-800/60">
+                      <td className="px-5 py-3 font-semibold text-slate-900 dark:text-slate-100">{t.titre}</td>
+                      <td className="px-5 py-3 text-slate-600 dark:text-slate-300">
                         {t.client_prenom} {t.client_nom}
                       </td>
-                      <td className="px-5 py-3 font-mono font-semibold text-orange-600">
+                      <td className="px-5 py-3 font-mono font-semibold text-orange-600 dark:text-orange-400">
                         {formatFCFA(t.budget)}
                       </td>
                       <td className="px-5 py-3">
@@ -291,15 +291,15 @@ export default function AdminDashboard() {
       {tab === 'transactions' && (
         <Card className="overflow-hidden">
           <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-            <h2 className="text-sm font-bold uppercase tracking-wide text-slate-700">Transactions</h2>
-            <span className="font-mono text-xs text-slate-400">{transactions.length} récentes</span>
+            <h2 className="text-sm font-bold uppercase tracking-wide text-slate-700 dark:text-slate-300">Transactions</h2>
+            <span className="font-mono text-xs text-slate-400 dark:text-slate-500">{transactions.length} récentes</span>
           </div>
           {transactions.length === 0 ? (
             <EmptyState icon={<Icon name="wallet" size={26} />} title="Aucune transaction" />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="bg-slate-50 text-left font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                <thead className="bg-slate-50 dark:bg-ink-800 text-left font-mono text-[10px] uppercase tracking-wider text-slate-400 dark:text-slate-500">
                   <tr>
                     <th className="px-5 py-3 font-medium">Utilisateur</th>
                     <th className="px-5 py-3 font-medium">Type</th>
@@ -312,21 +312,21 @@ export default function AdminDashboard() {
                   {transactions.map((t) => {
                     const meta = TRANSACTION[t.type] || { label: t.type };
                     return (
-                      <tr key={t.id} className="transition-colors hover:bg-slate-50/60">
-                        <td className="px-5 py-3 font-medium text-slate-900">
+                      <tr key={t.id} className="transition-colors hover:bg-slate-50/60 dark:hover:bg-ink-800/60">
+                        <td className="px-5 py-3 font-medium text-slate-900 dark:text-slate-100">
                           {t.user_prenom} {t.user_nom}
-                          <span className="ml-1 text-xs text-slate-400">({t.user_role})</span>
+                          <span className="ml-1 text-xs text-slate-400 dark:text-slate-500">({t.user_role})</span>
                         </td>
                         <td className="px-5 py-3">
                           <Badge tone={meta.tone || 'slate'}>{meta.label}</Badge>
                         </td>
-                        <td className="px-5 py-3 font-mono font-semibold text-slate-800">
+                        <td className="px-5 py-3 font-mono font-semibold text-slate-800 dark:text-slate-200">
                           {formatFCFA(t.montant)}
                         </td>
-                        <td className="px-5 py-3 font-mono text-xs text-slate-500">
+                        <td className="px-5 py-3 font-mono text-xs text-slate-500 dark:text-slate-400">
                           {t.reference || '—'}
                         </td>
-                        <td className="px-5 py-3 font-mono text-xs text-slate-400">{t.date_creation}</td>
+                        <td className="px-5 py-3 font-mono text-xs text-slate-400 dark:text-slate-500">{t.date_creation}</td>
                       </tr>
                     );
                   })}
@@ -341,23 +341,23 @@ export default function AdminDashboard() {
       {tab === 'litiges' && (
         <Card className="overflow-hidden">
           <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-            <h2 className="text-sm font-bold uppercase tracking-wide text-slate-700">Litiges</h2>
-            <span className="font-mono text-xs text-slate-400">{litiges.length} dossier(s)</span>
+            <h2 className="text-sm font-bold uppercase tracking-wide text-slate-700 dark:text-slate-300">Litiges</h2>
+            <span className="font-mono text-xs text-slate-400 dark:text-slate-500">{litiges.length} dossier(s)</span>
           </div>
           {litiges.length === 0 ? (
             <EmptyState icon={<Icon name="check-circle" size={26} />} title="Aucun litige" />
           ) : (
             <div className="space-y-3 p-5">
               {litiges.map((l) => (
-                <div key={l.id} className="rounded-xl border border-slate-200 bg-white p-4">
+                <div key={l.id} className="rounded-xl border border-slate-200 dark:border-ink-700 bg-white dark:bg-ink-800 p-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="font-bold text-slate-900">{l.titre}</p>
-                      <p className="text-sm text-slate-500">
+                      <p className="font-bold text-slate-900 dark:text-slate-100">{l.titre}</p>
+                      <p className="text-sm text-slate-500 dark:text-slate-400">
                         Ouvert par {l.ouvert_prenom} {l.ouvert_nom}
                         {l.motif ? ` — ${l.motif}` : ''}
                       </p>
-                      <p className="mt-0.5 font-mono text-sm font-semibold text-orange-600">
+                      <p className="mt-0.5 font-mono text-sm font-semibold text-orange-600 dark:text-orange-400">
                         {formatFCFA(l.montant_bloque)} bloqués
                       </p>
                     </div>

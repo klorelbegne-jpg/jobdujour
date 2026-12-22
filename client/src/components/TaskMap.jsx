@@ -54,10 +54,10 @@ export default function TaskMap({ taches, userLat, userLng, onSelect }) {
         <Popup>
           <div className="text-sm">
             <p className="font-bold">{t.titre}</p>
-            <p className="font-mono font-semibold text-orange-600">
+            <p className="font-mono font-semibold text-orange-600 dark:text-orange-400">
               {formatFCFA(t.budget)}
             </p>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               {t.categorie} · {t.quartier}
               {t.distance_km != null ? ` · ${t.distance_km} km` : ''}
             </p>

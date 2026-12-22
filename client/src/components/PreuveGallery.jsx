@@ -26,8 +26,8 @@ export default function PreuveGallery({ tacheId, titre = 'Photos de preuve' }) {
     <div>
       <div className="mb-2 flex items-center gap-2">
         <Icon name="camera" size={16} className="text-emerald-600" />
-        <h3 className="text-sm font-bold text-slate-900">{titre}</h3>
-        <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
+        <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">{titre}</h3>
+        <span className="rounded-full bg-emerald-50 dark:bg-emerald-500/10 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 ring-1 ring-inset ring-emerald-600/20">
           {preuves.length} photo{preuves.length > 1 ? 's' : ''}
         </span>
       </div>
@@ -37,7 +37,7 @@ export default function PreuveGallery({ tacheId, titre = 'Photos de preuve' }) {
             key={p.id}
             type="button"
             onClick={() => setOuvert(p)}
-            className="group relative aspect-square overflow-hidden rounded-xl ring-1 ring-inset ring-slate-200"
+            className="group relative aspect-square overflow-hidden rounded-xl ring-1 ring-inset ring-slate-200 dark:ring-ink-700"
           >
             <img
               src={mediaUrl(p.photo)}
@@ -48,7 +48,7 @@ export default function PreuveGallery({ tacheId, titre = 'Photos de preuve' }) {
         ))}
       </div>
       {preuves[0]?.commentaire && (
-        <p className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+        <p className="mt-2 rounded-lg bg-slate-50 dark:bg-ink-800 px-3 py-2 text-xs text-slate-600 dark:text-slate-300">
           « {preuves[0].commentaire} » — {preuves[0].auteur_prenom} {preuves[0].auteur_nom}
         </p>
       )}
@@ -73,7 +73,7 @@ export default function PreuveGallery({ tacheId, titre = 'Photos de preuve' }) {
           <button
             type="button"
             onClick={() => setOuvert(null)}
-            className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20"
+            className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 dark:bg-ink-800/10 text-white hover:bg-white/20 dark:hover:bg-ink-800/20"
             aria-label="Fermer"
           >
             <Icon name="x" size={20} />

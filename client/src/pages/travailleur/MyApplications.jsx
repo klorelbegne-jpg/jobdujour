@@ -67,19 +67,19 @@ export default function MyApplications() {
                 <div className="min-w-0">
                   <Link
                     to={`/travailleur/taches/${c.tache_id}`}
-                    className="block truncate font-bold text-slate-900 transition-colors hover:text-brand-800"
+                    className="block truncate font-bold text-slate-900 dark:text-slate-100 transition-colors hover:text-brand-800 dark:hover:text-brand-300"
                   >
                     {c.titre}
                   </Link>
-                  <p className="mt-1 flex flex-wrap items-center gap-1 text-sm text-slate-500">
-                    <Icon name="pin" size={14} className="text-slate-400" /> {c.quartier}
+                  <p className="mt-1 flex flex-wrap items-center gap-1 text-sm text-slate-500 dark:text-slate-400">
+                    <Icon name="pin" size={14} className="text-slate-400 dark:text-slate-500" /> {c.quartier}
                     <span className="text-slate-300">·</span>
-                    <Icon name="calendar" size={14} className="text-slate-400" /> {c.date_tache}
+                    <Icon name="calendar" size={14} className="text-slate-400 dark:text-slate-500" /> {c.date_tache}
                     <span className="text-slate-300">·</span>
-                    <Icon name="user" size={14} className="text-slate-400" /> {c.client_prenom}{' '}
+                    <Icon name="user" size={14} className="text-slate-400 dark:text-slate-500" /> {c.client_prenom}{' '}
                     {c.client_nom}
                   </p>
-                  <p className="mt-1 font-mono text-sm font-bold text-orange-600">
+                  <p className="mt-1 font-mono text-sm font-bold text-orange-600 dark:text-orange-400">
                     {formatFCFA(c.budget)}
                   </p>
                 </div>
@@ -93,7 +93,7 @@ export default function MyApplications() {
                     </Badge>
                   )}
                   {c.statut_paiement && c.statut_paiement !== 'aucun' && (
-                    <span className="text-[11px] font-medium text-slate-400">
+                    <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
                       {PAIEMENT[c.statut_paiement]?.label}
                     </span>
                   )}

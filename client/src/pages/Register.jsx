@@ -58,18 +58,18 @@ export default function Register() {
           className="h-[180px] w-[180px] animate-scale-in object-contain"
           draggable="false"
         />
-        <p className="mt-2 font-display text-base font-semibold text-slate-700">{SLOGAN}</p>
+        <p className="mt-2 font-display text-base font-semibold text-slate-700 dark:text-slate-300">{SLOGAN}</p>
       </div>
 
       <div className="mb-6">
         <div className="mb-2 flex items-center gap-2">
           <span className="h-px w-6 bg-orange-400" />
-          <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-orange-600">
+          <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-orange-600 dark:text-orange-400">
             Création de compte
           </span>
         </div>
-        <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">Inscription</h1>
-        <p className="mt-1 text-sm text-slate-500">Rejoins Job du Jour en moins d'une minute.</p>
+        <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100 sm:text-3xl">Inscription</h1>
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Rejoins Job du Jour en moins d'une minute.</p>
       </div>
 
       <div className="card p-6 sm:p-8">
@@ -86,11 +86,11 @@ export default function Register() {
                 : 'border-slate-200 bg-white hover:border-slate-300'
             }`}
           >
-            <div className="mb-1 text-brand-700">
+            <div className="mb-1 text-brand-700 dark:text-brand-300">
               <Icon name="tool" size={22} />
             </div>
-            <div className="text-sm font-bold text-slate-900">Je suis client</div>
-            <div className="text-xs text-slate-500">Je publie des tâches</div>
+            <div className="text-sm font-bold text-slate-900 dark:text-slate-100">Je suis client</div>
+            <div className="text-xs text-slate-500 dark:text-slate-400">Je publie des tâches</div>
           </button>
           <button
             type="button"
@@ -101,11 +101,11 @@ export default function Register() {
                 : 'border-slate-200 bg-white hover:border-slate-300'
             }`}
           >
-            <div className="mb-1 text-orange-600">
+            <div className="mb-1 text-orange-600 dark:text-orange-400">
               <Icon name="award" size={22} />
             </div>
-            <div className="text-sm font-bold text-slate-900">Je cherche du travail</div>
-            <div className="text-xs text-slate-500">Je postule aux tâches</div>
+            <div className="text-sm font-bold text-slate-900 dark:text-slate-100">Je cherche du travail</div>
+            <div className="text-xs text-slate-500 dark:text-slate-400">Je postule aux tâches</div>
           </button>
         </div>
 
@@ -219,9 +219,9 @@ export default function Register() {
           </Button>
         </form>
 
-        <p className="mt-6 text-center text-sm text-slate-500">
+        <p className="mt-6 text-center text-sm text-slate-500 dark:text-slate-400">
           Déjà un compte ?{' '}
-          <Link to="/connexion" className="font-semibold text-orange-600 hover:underline">
+          <Link to="/connexion" className="font-semibold text-orange-600 dark:text-orange-400 hover:underline">
             Connexion
           </Link>
         </p>

@@ -76,7 +76,7 @@ export default function Conversation() {
     return (
       <div className="mx-auto max-w-2xl px-4 py-10">
         <div className="card p-10 text-center">
-          <p className="text-slate-600">{error || 'Discussion introuvable'}</p>
+          <p className="text-slate-600 dark:text-slate-300">{error || 'Discussion introuvable'}</p>
           <Link to="/" className="btn btn-secondary btn-md mt-5">
             Retour à l'accueil
           </Link>
@@ -97,18 +97,18 @@ export default function Conversation() {
   return (
     <div className="mx-auto flex max-w-3xl flex-col px-4 py-6" style={{ minHeight: 'calc(100vh - 8rem)' }}>
       {/* En-tête */}
-      <div className="mb-4 flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-card">
+      <div className="mb-4 flex items-center gap-3 rounded-2xl border border-slate-200 dark:border-ink-700 bg-white dark:bg-ink-800 p-3 shadow-card">
         <Avatar name={interlocuteur.nom} src={interlocuteur.photo} size="md" />
         <div className="min-w-0 flex-1">
-          <p className="truncate font-bold text-slate-900">{interlocuteur.nom}</p>
+          <p className="truncate font-bold text-slate-900 dark:text-slate-100">{interlocuteur.nom}</p>
           <Link
             to={user?.role === 'travailleur' ? `/travailleur/taches/${tacheId}` : '/client/tableau'}
-            className="truncate text-xs text-slate-500 hover:text-brand-700"
+            className="truncate text-xs text-slate-500 dark:text-slate-400 hover:text-brand-700 dark:hover:text-brand-300"
           >
             {tache.titre}
           </Link>
         </div>
-        <span className="hidden items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/20 sm:inline-flex">
+        <span className="hidden items-center gap-1.5 rounded-full bg-emerald-50 dark:bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400 ring-1 ring-inset ring-emerald-600/20 sm:inline-flex">
           <span className="relative flex h-2 w-2">
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
             <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
@@ -118,14 +118,14 @@ export default function Conversation() {
       </div>
 
       {/* Messages */}
-      <div className="flex-1 space-y-3 overflow-y-auto rounded-2xl border border-slate-200 bg-slate-50/60 p-4 sm:p-5">
+      <div className="flex-1 space-y-3 overflow-y-auto rounded-2xl border border-slate-200 dark:border-ink-700 bg-slate-50/60 dark:bg-ink-800/60 p-4 sm:p-5">
         {messages.length === 0 && (
           <div className="flex h-full flex-col items-center justify-center py-10 text-center">
-            <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-50 text-brand-600">
+            <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-50 dark:bg-brand-900/50 text-brand-600">
               <Icon name="message" size={26} />
             </div>
-            <p className="font-semibold text-slate-700">Aucun message pour le moment</p>
-            <p className="mt-1 max-w-xs text-sm text-slate-500">
+            <p className="font-semibold text-slate-700 dark:text-slate-300">Aucun message pour le moment</p>
+            <p className="mt-1 max-w-xs text-sm text-slate-500 dark:text-slate-400">
               Discuter permet de préciser les détails de la mission en toute confidentialité.
             </p>
           </div>
@@ -136,7 +136,7 @@ export default function Conversation() {
             <div key={m.id} className={`flex ${m.moi ? 'justify-end' : 'justify-start'}`}>
               <div className={`max-w-[82%] sm:max-w-[70%] ${m.moi ? 'items-end' : 'items-start'} flex flex-col`}>
                 {showName && (
-                  <span className="mb-1 ml-1 text-xs font-semibold text-slate-500">
+                  <span className="mb-1 ml-1 text-xs font-semibold text-slate-500 dark:text-slate-400">
                     {m.expediteur_prenom} {m.expediteur_nom}
                   </span>
                 )}
@@ -149,7 +149,7 @@ export default function Conversation() {
                 >
                   <p className="whitespace-pre-wrap break-words">{m.contenu}</p>
                 </div>
-                <span className={`mt-1 px-1 font-mono text-[10px] text-slate-400 ${m.moi ? 'text-right' : ''}`}>
+                <span className={`mt-1 px-1 font-mono text-[10px] text-slate-400 dark:text-slate-500 ${m.moi ? 'text-right' : ''}`}>
                   {formatHeure(m.date_creation)}
                 </span>
               </div>
@@ -187,7 +187,7 @@ export default function Conversation() {
           <Icon name="send" size={18} />
         </button>
       </form>
-      <p className="mt-2 text-center text-[11px] text-slate-400">
+      <p className="mt-2 text-center text-[11px] text-slate-400 dark:text-slate-500">
         Conversation privée — visible uniquement par vous et votre interlocuteur.
       </p>
     </div>

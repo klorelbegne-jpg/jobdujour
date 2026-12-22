@@ -17,7 +17,7 @@ export default function Avatar({ name = '', src = '', size = 'md', className = '
 
   return (
     <div
-      className={`flex shrink-0 items-center justify-center rounded-full bg-brand-100 font-bold text-brand-800 ${sizes[size]} ${className}`}
+      className={`flex shrink-0 items-center justify-center rounded-full bg-brand-100 font-bold text-brand-800 dark:text-brand-300 ${sizes[size]} ${className}`}
     >
       {src ? (
         <img src={mediaUrl(src)} alt="" className="h-full w-full rounded-full object-cover" />

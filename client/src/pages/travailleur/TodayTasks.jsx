@@ -108,7 +108,7 @@ export default function TodayTasks() {
         }}
         className="relative mb-4"
       >
-        <Icon name="search" size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
+        <Icon name="search" size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
         <input
           type="search"
           value={searchInput}
@@ -122,25 +122,25 @@ export default function TodayTasks() {
       {/* Barre de filtres */}
       <div className="card mb-4 grid gap-3 p-4 sm:grid-cols-3 lg:grid-cols-5">
         <div>
-          <label className="mb-1.5 block font-mono text-[10px] uppercase tracking-wider text-slate-400">Catégorie</label>
+          <label className="mb-1.5 block font-mono text-[10px] uppercase tracking-wider text-slate-400 dark:text-slate-500">Catégorie</label>
           <select value={filters.categorie} onChange={(e) => setFilters({ ...filters, categorie: e.target.value })} className="input">
             <option value="">Toutes</option>
             {CATEGORIES.map((c) => (<option key={c}>{c}</option>))}
           </select>
         </div>
         <div>
-          <label className="mb-1.5 block font-mono text-[10px] uppercase tracking-wider text-slate-400">Quartier</label>
+          <label className="mb-1.5 block font-mono text-[10px] uppercase tracking-wider text-slate-400 dark:text-slate-500">Quartier</label>
           <select value={filters.quartier} onChange={(e) => setFilters({ ...filters, quartier: e.target.value })} className="input">
             <option value="">Tous</option>
             {QUARTIERS.map((q) => (<option key={q}>{q}</option>))}
           </select>
         </div>
         <div>
-          <label className="mb-1.5 block font-mono text-[10px] uppercase tracking-wider text-slate-400">Budget max</label>
+          <label className="mb-1.5 block font-mono text-[10px] uppercase tracking-wider text-slate-400 dark:text-slate-500">Budget max</label>
           <input type="number" min="0" step="500" value={filters.budgetMax} onChange={(e) => setFilters({ ...filters, budgetMax: e.target.value })} placeholder="Sans limite" className="input font-mono" />
         </div>
         <div>
-          <label className="mb-1.5 block font-mono text-[10px] uppercase tracking-wider text-slate-400">Tri</label>
+          <label className="mb-1.5 block font-mono text-[10px] uppercase tracking-wider text-slate-400 dark:text-slate-500">Tri</label>
           <select value={filters.tri} onChange={(e) => setFilters({ ...filters, tri: e.target.value })} className="input" disabled={!hasPosition}>
             <option value="">Par date</option>
             <option value="distance">Plus proches</option>
@@ -159,7 +159,7 @@ export default function TodayTasks() {
         <div className="card mb-6 overflow-hidden">
           <button
             onClick={() => setShowMap((s) => !s)}
-            className="flex w-full items-center justify-between px-4 py-3 text-sm font-bold text-slate-800"
+            className="flex w-full items-center justify-between px-4 py-3 text-sm font-bold text-slate-800 dark:text-slate-200"
           >
             <span className="flex items-center gap-2">
               <Icon name="pin" size={16} className="text-orange-500" />
@@ -190,7 +190,7 @@ export default function TodayTasks() {
         />
       ) : (
         <>
-          <p className="mb-4 font-mono text-xs uppercase tracking-wider text-slate-400">
+          <p className="mb-4 font-mono text-xs uppercase tracking-wider text-slate-400 dark:text-slate-500">
             {taches.length} tâche{taches.length > 1 ? 's' : ''} disponible{taches.length > 1 ? 's' : ''}
           </p>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

@@ -165,7 +165,7 @@ export default function Portefeuille() {
       <ErrorBanner>{error}</ErrorBanner>
 
       {pendingRef && (
-        <div className="mb-4 rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm font-medium text-orange-700">
+        <div className="mb-4 rounded-xl border border-orange-200 bg-orange-50 dark:bg-orange-500/10 px-4 py-3 text-sm font-medium text-orange-700 dark:text-orange-400">
           <p className="flex items-center gap-2">
             <Icon name="clock" size={16} /> Paiement {pendingRef} en attente de confirmation Mobile Money…
           </p>
@@ -181,7 +181,7 @@ export default function Portefeuille() {
             <button
               type="button"
               onClick={() => verifierPaiement(pendingRef).then((s) => s !== 'en_attente' && stopWatch())}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-orange-300 px-3 py-1.5 text-xs font-bold text-orange-700 hover:bg-orange-100"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-orange-300 px-3 py-1.5 text-xs font-bold text-orange-700 dark:text-orange-400 hover:bg-orange-100"
             >
               J'ai payé — vérifier
             </button>
@@ -208,7 +208,7 @@ export default function Portefeuille() {
 
       {/* Action */}
       <Card className="mb-6 p-5">
-        <h2 className="mb-3 font-display text-base font-bold text-slate-900">
+        <h2 className="mb-3 font-display text-base font-bold text-slate-900 dark:text-slate-100">
           {isClient ? 'Recharger mon portefeuille' : 'Demander un retrait'}
         </h2>
 
@@ -260,7 +260,7 @@ export default function Portefeuille() {
             {isClient ? 'Recharger' : 'Retirer'}
           </Button>
         </div>
-        <p className="mt-2 text-xs text-slate-400">
+        <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">
           {isClient
             ? 'Le montant est réellement débité de votre compte Orange Money ou MTN MoMo : vous validez le paiement sur la page sécurisée du prestataire, et le solde est crédité seulement après confirmation.'
             : 'Le retrait est envoyé sur votre numéro Mobile Money après confirmation du prestataire.'}
@@ -271,7 +271,7 @@ export default function Portefeuille() {
       {paiements.length > 0 && (
         <Card className="mb-6 overflow-hidden">
           <div className="border-b border-slate-100 px-5 py-4">
-            <h2 className="font-display text-base font-bold text-slate-900">Paiements Mobile Money</h2>
+            <h2 className="font-display text-base font-bold text-slate-900 dark:text-slate-100">Paiements Mobile Money</h2>
           </div>
           <ul className="divide-y divide-slate-100">
             {paiements.slice(0, 5).map((p) => {
@@ -279,15 +279,15 @@ export default function Portefeuille() {
               return (
                 <li key={p.id} className="flex items-center justify-between gap-3 px-5 py-3">
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-slate-900">
+                    <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                       {p.type === 'recharge' ? 'Recharge' : 'Retrait'} · {MOYEN_LABEL[p.moyen] || p.moyen}
                     </p>
-                    <p className="font-mono text-[11px] uppercase tracking-wide text-slate-400">
+                    <p className="font-mono text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
                       {p.date_creation}{p.numero ? ` · ${p.numero}` : ''}
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
-                    <span className="font-mono text-sm font-bold text-slate-800">{formatFCFA(p.montant)}</span>
+                    <span className="font-mono text-sm font-bold text-slate-800 dark:text-slate-200">{formatFCFA(p.montant)}</span>
                     <Badge tone={st.tone}>{st.label}</Badge>
                   </div>
                 </li>
@@ -300,8 +300,8 @@ export default function Portefeuille() {
       {/* Historique */}
       <Card className="overflow-hidden">
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-          <h2 className="font-display text-base font-bold text-slate-900">Historique</h2>
-          <span className="font-mono text-xs text-slate-400">{data?.total ?? 0} opération(s)</span>
+          <h2 className="font-display text-base font-bold text-slate-900 dark:text-slate-100">Historique</h2>
+          <span className="font-mono text-xs text-slate-400 dark:text-slate-500">{data?.total ?? 0} opération(s)</span>
         </div>
         {loading ? (
           <div className="space-y-3 p-5">
@@ -311,10 +311,10 @@ export default function Portefeuille() {
           </div>
         ) : (data?.transactions?.length ?? 0) === 0 ? (
           <div className="flex flex-col items-center px-6 py-14 text-center">
-            <span className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-50 text-brand-700">
+            <span className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-50 dark:bg-brand-900/50 text-brand-700 dark:text-brand-300">
               <Icon name="inbox" size={26} />
             </span>
-            <p className="text-sm text-slate-500">Aucune opération pour le moment.</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400">Aucune opération pour le moment.</p>
           </div>
         ) : (
           <ul className="divide-y divide-slate-100">
@@ -325,8 +325,8 @@ export default function Portefeuille() {
               return (
                 <li key={t.id} className="flex items-center justify-between gap-3 px-5 py-3.5">
                   <div className="min-w-0">
-                    <p className="font-medium text-slate-900">{meta.label}</p>
-                    <p className="font-mono text-[11px] uppercase tracking-wide text-slate-400">
+                    <p className="font-medium text-slate-900 dark:text-slate-100">{meta.label}</p>
+                    <p className="font-mono text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
                       {t.date_creation}
                       {t.reference ? ` · ${t.reference}` : ''}
                     </p>

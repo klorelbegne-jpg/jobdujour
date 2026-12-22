@@ -75,18 +75,18 @@ export default function Login() {
             className="h-[180px] w-[180px] animate-scale-in object-contain"
             draggable="false"
           />
-          <p className="mt-2 font-display text-base font-semibold text-slate-700">{SLOGAN}</p>
+          <p className="mt-2 font-display text-base font-semibold text-slate-700 dark:text-slate-300">{SLOGAN}</p>
         </div>
 
         <div className="mb-6">
           <div className="mb-2 flex items-center gap-2">
             <span className="h-px w-6 bg-orange-400" />
-            <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-orange-600">
+            <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-orange-600 dark:text-orange-400">
               Accès
             </span>
           </div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Connexion</h1>
-          <p className="mt-1 text-sm text-slate-500">Ravi de te revoir.</p>
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">Connexion</h1>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Ravi de te revoir.</p>
         </div>
 
         <ErrorBanner>{error}</ErrorBanner>
@@ -123,13 +123,13 @@ export default function Login() {
           </Button>
         </form>
 
-        <p className="mt-6 text-center text-sm text-slate-500">
+        <p className="mt-6 text-center text-sm text-slate-500 dark:text-slate-400">
           Pas encore de compte ?{' '}
-          <Link to="/inscription" className="font-semibold text-orange-600 hover:underline">
+          <Link to="/inscription" className="font-semibold text-orange-600 dark:text-orange-400 hover:underline">
             S'inscrire
           </Link>
         </p>
-        <p className="mt-3 rounded-lg bg-surface-container px-3 py-2 text-center font-mono text-[11px] text-on-surface-variant">
+        <p className="mt-3 rounded-lg bg-surface-container dark:bg-ink-700 px-3 py-2 text-center font-mono text-[11px] text-on-surface-variant dark:text-slate-400">
           Démo : 670000010 / pass123 (client) · 670000020 / pass123 (travailleur)
         </p>
       </div>
