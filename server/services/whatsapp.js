@@ -132,11 +132,13 @@ export async function envoyerCodeVerification(numero, { userId = null, ip = null
 
   await callMeta(templatePayload(n, config.whatsappTemplateOtp, [code]));
 
-  if (config.whatsappMode === 'simulation') {
-    // Visible uniquement en mode simulation (dev) pour permettre les tests.
+  const simulation = config.whatsappMode === 'simulation';
+  if (simulation) {
+    // Mode démo : le code est aussi renvoyé dans la réponse pour que l'app
+    // reste utilisable sans accès aux logs serveur.
     console.log(`  [WhatsApp simulation] code OTP pour ${n} : ${code} (expire ${expire})`);
   }
-  return { ok: true, numero: n, expireLe: expire, simulation: config.whatsappMode === 'simulation' };
+  return { ok: true, numero: n, expireLe: expire, simulation, code: simulation ? code : undefined };
 }
 
 // --- Vérification du code ---
