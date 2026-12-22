@@ -10,8 +10,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DB_PATH = process.env.DB_PATH || path.join(__dirname, '..', 'database.sqlite');
 
 // Turso (libsql://...) en production, fichier SQLite local en dev/test.
+const DB_URL = process.env.TURSO_DATABASE_URL || `file:${DB_PATH}`;
+const IS_REMOTE = DB_URL.startsWith('libsql://');
 const client = createClient({
-  url: process.env.TURSO_DATABASE_URL || `file:${DB_PATH}`,
+  url: DB_URL,
   authToken: process.env.TURSO_AUTH_TOKEN || undefined,
 });
 
@@ -65,7 +67,15 @@ export const db = {
     const stmts = script
       .split(';')
       .map((s) => s.trim())
-      .filter((s) => s && !/^(BEGIN|COMMIT|END|PRAGMA\s+foreign_keys)/i.test(s));
+      .filter(
+        (s) =>
+          s &&
+          !/^(BEGIN|COMMIT|END)/i.test(s) &&
+          // PRAGMA foreign_keys est géré ailleurs ; sur Turso les pragmas de
+          // journalisation (journal_mode, synchronous…) sont refusés par hrana.
+          !/^PRAGMA\s+foreign_keys/i.test(s) &&
+          !(IS_REMOTE && /^PRAGMA\s+(journal_mode|synchronous|wal_checkpoint|cache_size|mmap_size|temp_store)/i.test(s))
+      );
     if (stmts.length === 0) return;
     if (stmts.length === 1) {
       await client.execute(stmts[0]);
