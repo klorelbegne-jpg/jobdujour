@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../api';
+import { useOnline } from '../useOnline';
 import Icon from '../components/ui/Icon';
 import { Reveal, Spotlight, Tilt, CountUp, Marquee } from '../components/ui';
 
@@ -52,14 +53,33 @@ const toneDot = {
   orange: 'bg-orange-400',
 };
 
+const CACHE_KEY = 'jdj-taches-cache';
+
 export default function Home() {
   const { user } = useAuth();
-  const [tachesLive, setTachesLive] = useState([]);
+  const { online } = useOnline();
+  const [tachesLive, setTachesLive] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(CACHE_KEY) || '[]').slice(0, 6);
+    } catch {
+      return [];
+    }
+  });
+  const [depuisCache, setDepuisCache] = useState(false);
 
   useEffect(() => {
     api('/taches/publiques')
-      .then((rows) => setTachesLive(Array.isArray(rows) ? rows.slice(0, 6) : []))
-      .catch(() => setTachesLive([]));
+      .then((rows) => {
+        const list = Array.isArray(rows) ? rows.slice(0, 6) : [];
+        setTachesLive(list);
+        setDepuisCache(false);
+        try {
+          localStorage.setItem(CACHE_KEY, JSON.stringify(list));
+        } catch {
+          /* quota : on ignore */
+        }
+      })
+      .catch(() => setDepuisCache(true));
   }, []);
 
   const clientTarget = user?.role === 'client' ? '/client/poster' : '/inscription';
@@ -253,6 +273,12 @@ export default function Home() {
       {/* ================= TÂCHES EN DIRECT ================= */}
       {tachesLive.length > 0 && (
         <section className="mx-auto max-w-6xl px-4 py-14">
+          {depuisCache && (
+            <p className="mb-4 inline-flex items-center gap-2 rounded-full bg-amber-100 dark:bg-amber-500/20 px-3 py-1 text-xs font-semibold text-amber-800 dark:text-amber-300">
+              <span className="material-symbols-outlined text-[14px]">cloud_off</span>
+              {!online ? 'Hors ligne — missions depuis le cache' : 'Données en cache'}
+            </p>
+          )}
           <Reveal className="mb-8 flex items-end justify-between">
             <div>
               <span className="tech-label">En ce moment</span>

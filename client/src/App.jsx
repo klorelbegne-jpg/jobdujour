@@ -3,6 +3,8 @@ import { Routes, Route } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import BottomNav from './components/BottomNav';
 import Splash from './components/Splash';
+import OfflineBar from './components/OfflineBar';
+import InstallPrompt from './components/InstallPrompt';
 import { useAuth } from './context/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import Home from './pages/Home';
@@ -41,6 +43,7 @@ export default function App() {
     <div className="flex min-h-screen flex-col">
       {splash !== 'done' && <Splash leaving={splash === 'leaving'} />}
       <Navbar />
+      <OfflineBar />
       <main className={`relative flex-1 ${user ? 'pb-20 md:pb-0' : ''}`}>
         <div className="pointer-events-none absolute inset-0 bg-grid-light opacity-60" aria-hidden />
         <div className="relative">
@@ -141,6 +144,7 @@ export default function App() {
       </main>
 
       <BottomNav />
+      <InstallPrompt />
 
       <footer className="border-t border-outline-variant dark:border-ink-600 bg-surface-container-lowest dark:bg-ink-800">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 py-6 text-xs text-slate-500 dark:text-slate-400 sm:flex-row">

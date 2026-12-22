@@ -22,7 +22,12 @@ export async function api(path, options = {}) {
   const token = getToken();
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
-  const res = await fetch(`${API}${path}`, { ...options, headers });
+  let res;
+  try {
+    res = await fetch(`${API}${path}`, { ...options, headers });
+  } catch {
+    throw new Error(navigator.onLine ? 'Serveur injoignable' : 'Pas de connexion internet');
+  }
 
   // Token expiré ou révoqué : on purge la session. Depuis une page protégée,
   // on renvoie vers la connexion (ProtectedRoute fera le reste à la navigation).

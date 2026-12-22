@@ -1,8 +1,11 @@
-// Service worker minimal — rend l'app installable (PWA) et assure
-// un cache léger des ressources statiques. Le réseau reste prioritaire
-// pour les données (l'API ne doit jamais être servie depuis le cache).
-const CACHE = 'jdj-v4';
+// Service worker — rend l'app installable (PWA) et assure un cache léger.
+// Stratégies :
+//  - shell + assets : réseau d'abord, repli cache (navigation SPA → index.html)
+//  - /api/taches/publiques : stale-while-revalidate (données PUBLIQUES uniquement)
+//  - toute autre API : jamais cachée (données privées, JWT)
+const CACHE = 'jdj-v5';
 const SHELL = ['/', '/manifest.webmanifest'];
+const API_PUBLIQUE = '/api/taches/publiques';
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -16,11 +19,29 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
-  // Ne jamais intercepter l'API ni les autres origines.
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith('/api') || url.pathname.startsWith('/uploads')) return;
+  if (url.pathname.startsWith('/uploads')) return;
 
-  // Stratégie : réseau d'abord, repli sur le cache (navigation SPA → index.html).
+  // Endpoint public des missions : sert le cache immédiatement, rafraîchit en arrière-plan.
+  if (url.pathname === API_PUBLIQUE) {
+    e.respondWith(
+      caches.open(CACHE).then(async (cache) => {
+        const cached = await cache.match(e.request);
+        const net = fetch(e.request)
+          .then((res) => {
+            if (res.ok) cache.put(e.request, res.clone());
+            return res;
+          })
+          .catch(() => cached || Response.error());
+        return cached || net;
+      })
+    );
+    return;
+  }
+
+  if (url.pathname.startsWith('/api')) return; // API privée : réseau uniquement
+
+  // Shell/assets : réseau d'abord, repli sur le cache.
   e.respondWith(
     fetch(e.request)
       .then((res) => {
