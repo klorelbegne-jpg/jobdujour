@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import Navbar from './components/Navbar';
+import BottomNav from './components/BottomNav';
 import Splash from './components/Splash';
+import { useAuth } from './context/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import Home from './pages/Home';
 import Login from './pages/Login';
@@ -17,6 +19,7 @@ import AdminDashboard from './pages/admin/AdminDashboard';
 import Conversation from './pages/Conversation';
 
 export default function App() {
+  const { user } = useAuth();
   // Splash seulement à la première visite de la session (pas à chaque rechargement).
   const [splash, setSplash] = useState(() =>
     sessionStorage.getItem('splashSeen') ? 'done' : 'show'
@@ -37,7 +40,7 @@ export default function App() {
     <div className="flex min-h-screen flex-col">
       {splash !== 'done' && <Splash leaving={splash === 'leaving'} />}
       <Navbar />
-      <main className="relative flex-1">
+      <main className={`relative flex-1 ${user ? 'pb-20 md:pb-0' : ''}`}>
         <div className="pointer-events-none absolute inset-0 bg-grid-light opacity-60" aria-hidden />
         <div className="relative">
           <Routes>
@@ -127,7 +130,9 @@ export default function App() {
         </div>
       </main>
 
-      <footer className="border-t border-slate-200 bg-white">
+      <BottomNav />
+
+      <footer className="border-t border-outline-variant bg-surface-container-lowest">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 py-6 text-xs text-slate-500 sm:flex-row">
           <p>
             © {new Date().getFullYear()}{' '}

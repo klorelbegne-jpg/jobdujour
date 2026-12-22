@@ -108,7 +108,7 @@ export default function Profile() {
 
       {/* Carte identité */}
       {profil && (
-        <div className="noise relative mb-6 overflow-hidden rounded-2xl bg-mesh p-6 text-white shadow-lift sm:p-7">
+        <div className="noise relative mb-6 overflow-hidden rounded-2xl bg-primary p-6 text-white shadow-lift sm:p-7">
           <div className="pointer-events-none absolute -right-12 -top-12 h-48 w-48 rounded-full bg-orange-500/20 blur-3xl" aria-hidden />
           <div className="relative">
             <PhotoUpload

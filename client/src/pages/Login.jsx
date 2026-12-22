@@ -30,10 +30,10 @@ export default function Login() {
   return (
     <div className="mx-auto grid max-w-5xl gap-6 px-4 py-10 lg:grid-cols-2 lg:items-stretch">
       {/* Panneau marque */}
-      <div className="noise relative hidden overflow-hidden rounded-3xl bg-mesh p-10 text-white lg:flex lg:flex-col lg:justify-between">
+      <div className="relative hidden overflow-hidden rounded-3xl bg-primary p-10 text-white lg:flex lg:flex-col lg:justify-between">
         <div className="pointer-events-none absolute inset-0" aria-hidden>
-          <div className="absolute inset-0 bg-grid-dark" />
-          <div className="absolute -right-16 -top-16 h-72 w-72 animate-mesh rounded-full bg-orange-500/20 blur-3xl" />
+          <div className="absolute inset-0 bg-grid-dark opacity-60" />
+          <div className="absolute -right-16 -top-16 h-72 w-72 rounded-full bg-secondary/30 blur-3xl" />
         </div>
         <div className="relative">
           <div className="mb-6 flex items-center gap-2.5">
@@ -49,7 +49,7 @@ export default function Login() {
             <br />
             <span className="text-gradient">à portée de clic.</span>
           </h2>
-          <p className="mt-4 max-w-xs text-slate-300">
+          <p className="mt-4 max-w-xs text-primary-container">
             Connecte-toi pour retrouver tes tâches, tes candidatures et tes paiements.
           </p>
         </div>
@@ -129,8 +129,8 @@ export default function Login() {
             S'inscrire
           </Link>
         </p>
-        <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-center font-mono text-[11px] text-slate-400">
-          Démo admin : 699000000 / admin123
+        <p className="mt-3 rounded-lg bg-surface-container px-3 py-2 text-center font-mono text-[11px] text-on-surface-variant">
+          Démo : 670000010 / pass123 (client) · 670000020 / pass123 (travailleur)
         </p>
       </div>
     </div>

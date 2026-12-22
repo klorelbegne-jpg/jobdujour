@@ -135,7 +135,7 @@ export default function TaskDetail() {
 
       <Card className="overflow-hidden">
         {/* En-tête blueprint */}
-        <div className="noise relative overflow-hidden bg-mesh p-6 text-white sm:p-8">
+        <div className="noise relative overflow-hidden bg-primary p-6 text-white sm:p-8">
           <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-orange-500/20 blur-3xl" aria-hidden />
           <div className="relative">
             <div className="mb-3 flex flex-wrap items-center gap-2">

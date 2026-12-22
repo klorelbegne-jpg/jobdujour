@@ -190,7 +190,7 @@ export default function Portefeuille() {
       )}
 
       {/* Solde */}
-      <div className="noise relative mb-6 overflow-hidden rounded-2xl bg-mesh p-6 text-white shadow-lift sm:p-7">
+      <div className="noise relative mb-6 overflow-hidden rounded-2xl bg-primary p-6 text-white shadow-lift sm:p-7">
         <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 animate-mesh rounded-full bg-orange-500/25 blur-3xl" aria-hidden />
         <div className="relative">
           <p className="tech-label text-orange-200">Solde disponible</p>

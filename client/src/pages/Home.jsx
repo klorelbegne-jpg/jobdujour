@@ -68,47 +68,47 @@ export default function Home() {
   return (
     <div>
       {/* ================= HERO ================= */}
-      <section className="noise relative overflow-hidden bg-mesh text-white">
+      <section className="relative overflow-hidden border-b border-outline-variant/60 bg-surface text-on-surface">
         <div className="pointer-events-none absolute inset-0" aria-hidden>
-          <div className="absolute inset-0 bg-grid-dark" />
-          <div className="absolute -right-20 -top-24 h-96 w-96 animate-mesh rounded-full bg-orange-500/20 blur-3xl" />
-          <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-orange-400/70 to-transparent" />
+          <div className="absolute inset-0 bg-grid-light" />
+          <div className="absolute -right-24 -top-28 h-96 w-96 rounded-full bg-secondary/10 blur-3xl" />
+          <div className="absolute -left-24 bottom-0 h-80 w-80 rounded-full bg-primary/10 blur-3xl" />
         </div>
 
         <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-4 py-16 sm:py-24 lg:grid-cols-[1.05fr_0.95fr]">
           {/* Colonne texte */}
           <div>
-            <div className="mb-6 inline-flex items-center gap-3 rounded-full border border-white/10 bg-white/5 px-4 py-1.5 backdrop-blur">
+            <div className="mb-6 inline-flex items-center gap-3 rounded-full border border-outline-variant bg-surface-container-lowest px-4 py-1.5 shadow-sm">
               <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping-slow rounded-full bg-orange-400" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-orange-400" />
+                <span className="absolute inline-flex h-full w-full animate-ping-slow rounded-full bg-secondary" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-secondary" />
               </span>
-              <span className="font-mono text-[11px] uppercase tracking-[0.22em] text-orange-200">
+              <span className="font-mono text-[11px] uppercase tracking-[0.22em] text-primary">
                 Plateforme · Yaoundé · FCFA
               </span>
             </div>
 
-            <h1 className="text-balance font-display text-4xl font-bold leading-[1.03] tracking-tight sm:text-6xl">
+            <h1 className="text-balance font-display text-4xl font-bold leading-[1.03] tracking-tight text-on-surface sm:text-6xl">
               Trouve ton{' '}
-              <span className="text-gradient-aurora glow-text">Job du Jour</span>
+              <span className="text-gradient">Job du Jour</span>
             </h1>
-            <p className="mt-5 max-w-xl text-lg text-slate-300">
+            <p className="mt-5 max-w-xl text-lg text-on-surface-variant">
               La plateforme des petits boulots à Yaoundé. Sans CV, sans piston — postule en un clic
               et sois payé le jour même.
             </p>
 
             <div className="mt-6 flex flex-wrap gap-2">
-              <span className="chip">
-                <Icon name="banknote" size={14} /> Espèces
+              <span className="inline-flex items-center gap-2 rounded-full border border-outline-variant bg-surface-container-lowest px-3.5 py-1.5 text-sm font-medium text-on-surface shadow-sm">
+                <Icon name="banknote" size={14} className="text-primary" /> Espèces
               </span>
-              <span className="chip">
+              <span className="inline-flex items-center gap-2 rounded-full border border-outline-variant bg-surface-container-lowest px-3.5 py-1.5 text-sm font-medium text-on-surface shadow-sm">
                 <span className="h-2 w-2 rounded-full bg-orange-500" /> Orange Money
               </span>
-              <span className="chip">
+              <span className="inline-flex items-center gap-2 rounded-full border border-outline-variant bg-surface-container-lowest px-3.5 py-1.5 text-sm font-medium text-on-surface shadow-sm">
                 <span className="h-2 w-2 rounded-full bg-yellow-400" /> MTN MoMo
               </span>
-              <span className="chip">
-                <Icon name="pin" size={14} /> 5 quartiers
+              <span className="inline-flex items-center gap-2 rounded-full border border-outline-variant bg-surface-container-lowest px-3.5 py-1.5 text-sm font-medium text-on-surface shadow-sm">
+                <Icon name="pin" size={14} className="text-primary" /> 5 quartiers
               </span>
             </div>
 
@@ -120,7 +120,7 @@ export default function Home() {
               </Link>
               <Link
                 to={workerTarget}
-                className="btn btn-lg border border-white/15 bg-white/5 text-white backdrop-blur hover:bg-white/10"
+                className="btn btn-lg border border-outline-variant bg-surface-container-lowest text-primary hover:bg-surface-container"
               >
                 <Icon name="award" size={18} />
                 Je cherche du travail
@@ -130,7 +130,7 @@ export default function Home() {
 
           {/* Colonne visuelle — aperçu produit flottant */}
           <div className="relative hidden h-[420px] lg:block">
-            <div className="absolute left-6 top-2 rounded-full border border-white/10 bg-white/5 px-3 py-1 font-mono text-[10px] uppercase tracking-widest text-slate-300 backdrop-blur">
+            <div className="absolute left-6 top-2 rounded-full border border-outline-variant bg-surface-container-lowest px-3 py-1 font-mono text-[10px] uppercase tracking-widest text-on-surface-variant shadow-sm backdrop-blur">
               Aperçu en direct
             </div>
             {PREVIEW.map((p, i) => (
@@ -144,25 +144,25 @@ export default function Home() {
                   zIndex: 10 + i,
                 }}
               >
-                <Tilt max={10} className="glass-dark w-full rounded-2xl p-4">
+                <Tilt max={10} className="card w-full p-4">
                   <div className="mb-2 flex items-center justify-between">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-200">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-on-surface">
                       <span className={`h-2 w-2 rounded-full ${toneDot[p.tone]}`} />
                       {p.cat}
                     </span>
-                    <span className="font-mono text-sm font-bold text-orange-300">
+                    <span className="font-mono text-sm font-bold text-secondary">
                       {p.budget.toLocaleString('fr-FR')}
-                      <span className="ml-0.5 text-[9px] text-slate-400">F</span>
+                      <span className="ml-0.5 text-[9px] text-on-surface-variant">F</span>
                     </span>
                   </div>
-                  <p className="line-clamp-1 text-sm font-medium text-white">{p.titre}</p>
-                  <p className="mt-1 flex items-center gap-1 text-xs text-slate-400">
+                  <p className="line-clamp-1 text-sm font-medium text-on-surface">{p.titre}</p>
+                  <p className="mt-1 flex items-center gap-1 text-xs text-on-surface-variant">
                     <Icon name="pin" size={12} /> {p.quartier}
                   </p>
                 </Tilt>
               </div>
             ))}
-            <div className="glass-dark absolute bottom-0 right-0 flex items-center gap-2 rounded-full px-4 py-2 text-xs font-medium text-emerald-300">
+            <div className="absolute bottom-0 right-0 flex items-center gap-2 rounded-full border border-outline-variant bg-surface-container-lowest px-4 py-2 text-xs font-semibold text-success shadow-sm">
               <Icon name="check-circle" size={15} /> Payé le jour même
             </div>
           </div>
@@ -362,20 +362,21 @@ export default function Home() {
       {/* ================= CTA FINAL ================= */}
       <section className="mx-auto max-w-6xl px-4 pb-20">
         <Reveal>
-          <div className="noise relative overflow-hidden rounded-3xl bg-mesh px-6 py-14 text-center text-white shadow-lift sm:px-12">
+          <div className="relative overflow-hidden rounded-3xl bg-primary px-6 py-14 text-center text-white shadow-lift sm:px-12">
+            <div className="pointer-events-none absolute inset-0 bg-grid-dark opacity-60" aria-hidden />
             <div
-              className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 animate-mesh rounded-full bg-orange-500/25 blur-3xl"
+              className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-secondary/30 blur-3xl"
               aria-hidden
             />
             <div
-              className="pointer-events-none absolute -bottom-20 -left-10 h-64 w-64 animate-mesh rounded-full bg-brand-500/30 blur-3xl"
+              className="pointer-events-none absolute -bottom-20 -left-10 h-64 w-64 rounded-full bg-white/10 blur-3xl"
               aria-hidden
             />
             <div className="relative">
               <h2 className="text-balance font-display text-3xl font-bold tracking-tight sm:text-4xl">
-                Prêt à trouver ton <span className="text-gradient">Job du Jour</span> ?
+                Prêt à trouver ton <span className="text-orange-300">Job du Jour</span> ?
               </h2>
-              <p className="mx-auto mt-3 max-w-lg text-slate-300">
+              <p className="mx-auto mt-3 max-w-lg text-primary-container">
                 Rejoins les clients et travailleurs de Yaoundé. Gratuit, rapide, sans paperasse.
               </p>
               <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
@@ -385,7 +386,7 @@ export default function Home() {
                 </Link>
                 <Link
                   to="/connexion"
-                  className="btn btn-lg border border-white/15 bg-white/5 text-white backdrop-blur hover:bg-white/10"
+                  className="btn btn-lg border border-white/25 bg-white/10 text-white backdrop-blur hover:bg-white/20"
                 >
                   J'ai déjà un compte
                 </Link>

@@ -1,10 +1,11 @@
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { LOGO } from '../brand';
 import { formatFCFA } from '../format';
 import Avatar from './ui/Avatar';
 import Icon from './ui/Icon';
 
+// Header style Stitch : fond clair, flouté, bordure fine, logo + actions.
 export default function Navbar() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -13,65 +14,82 @@ export default function Navbar() {
     navigate('/');
   };
 
-  const linkCls =
-    'relative text-sm font-medium text-slate-300 transition-colors hover:text-white';
+  const navLinkCls = ({ isActive }) =>
+    `rounded-full px-3 py-2 text-sm font-semibold transition-colors ${
+      isActive ? 'bg-primary-container text-primary' : 'text-on-surface-variant hover:text-on-surface'
+    }`;
 
   return (
-    <nav className="sticky top-0 z-40 border-b border-white/10 bg-brand-950/70 backdrop-blur-xl">
+    <header className="sticky top-0 z-40 border-b border-outline-variant/60 bg-surface-container-lowest/95 backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4">
-        <Link to="/" className="flex shrink-0 items-center" aria-label="Job du Jour — accueil">
-          <span className="flex h-10 items-center rounded-xl bg-white/95 px-2 shadow-glass">
-            <img
-              src={LOGO}
-              alt="Job du Jour"
-              className="h-8 w-auto object-contain"
-              draggable="false"
-            />
+        <Link to="/" className="flex shrink-0 items-center gap-2.5" aria-label="Job du Jour — accueil">
+          <img
+            src={LOGO}
+            alt="Job du Jour"
+            className="h-10 w-10 rounded-xl object-cover shadow-sm"
+            draggable="false"
+          />
+          <span className="hidden font-headline text-title-lg font-bold text-on-surface sm:inline">
+            Job du Jour
           </span>
         </Link>
 
-        <div className="flex items-center gap-1 sm:gap-2">
+        {/* Liens de navigation desktop */}
+        <nav className="hidden items-center gap-1 md:flex" aria-label="Navigation principale">
+          <NavLink to="/" end className={navLinkCls}>
+            Accueil
+          </NavLink>
+          {user?.role === 'client' && (
+            <NavLink to="/client/tableau" className={navLinkCls}>
+              Mes tâches
+            </NavLink>
+          )}
+          {user?.role === 'travailleur' && (
+            <>
+              <NavLink to="/travailleur/taches" className={navLinkCls}>
+                Tâches du jour
+              </NavLink>
+              <NavLink to="/travailleur/candidatures" className={navLinkCls}>
+                Candidatures
+              </NavLink>
+              <NavLink to="/travailleur/profil" className={navLinkCls}>
+                Profil
+              </NavLink>
+            </>
+          )}
+          {user?.role === 'admin' && (
+            <NavLink to="/admin" className={navLinkCls}>
+              Administration
+            </NavLink>
+          )}
+        </nav>
+
+        <div className="flex items-center gap-1.5 sm:gap-2">
           {!user ? (
             <>
-              <Link to="/connexion" className={`${linkCls} hidden px-3 py-2 sm:inline`}>
+              <Link
+                to="/connexion"
+                className="hidden rounded-full px-3 py-2 text-sm font-semibold text-on-surface-variant transition-colors hover:text-on-surface sm:inline"
+              >
                 Connexion
               </Link>
-              <Link to="/inscription" className="btn btn-accent btn-sm">
+              <Link
+                to="/inscription"
+                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full bg-secondary px-4 py-2 text-sm font-semibold text-on-secondary shadow-sm transition-all hover:opacity-90 active:scale-[0.98]"
+              >
+                <Icon name="plus" size={16} strokeWidth={2.5} />
                 S'inscrire
               </Link>
             </>
           ) : (
             <>
               {user.role === 'client' && (
-                <>
-                  <Link to="/client/tableau" className={`${linkCls} px-3 py-2`}>
-                    Mes tâches
-                  </Link>
-                  <Link to="/client/poster" className="btn btn-accent btn-sm hidden sm:inline-flex">
-                    <Icon name="plus" size={16} strokeWidth={2.5} />
-                    Poster
-                  </Link>
-                </>
-              )}
-              {user.role === 'travailleur' && (
-                <>
-                  <Link to="/travailleur/taches" className={`${linkCls} px-3 py-2`}>
-                    Tâches du jour
-                  </Link>
-                  <Link
-                    to="/travailleur/candidatures"
-                    className={`${linkCls} hidden px-3 py-2 md:inline`}
-                  >
-                    Candidatures
-                  </Link>
-                  <Link to="/travailleur/profil" className={`${linkCls} px-3 py-2`}>
-                    Profil
-                  </Link>
-                </>
-              )}
-              {user.role === 'admin' && (
-                <Link to="/admin" className={`${linkCls} px-3 py-2`}>
-                  Administration
+                <Link
+                  to="/client/poster"
+                  className="hidden min-h-[40px] items-center justify-center gap-1.5 rounded-full bg-secondary px-4 py-2 text-sm font-semibold text-on-secondary shadow-sm transition-all hover:opacity-90 active:scale-[0.98] md:inline-flex"
+                >
+                  <Icon name="plus" size={16} strokeWidth={2.5} />
+                  Publier
                 </Link>
               )}
 
@@ -79,27 +97,24 @@ export default function Navbar() {
                 <Link
                   to="/portefeuille"
                   title="Mon portefeuille"
-                  className="flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-sm font-semibold text-white backdrop-blur transition-colors hover:bg-white/10"
+                  className="flex items-center gap-1.5 rounded-full bg-surface-container px-3 py-1.5 text-sm font-semibold text-primary transition-colors hover:bg-surface-container-high"
                 >
-                  <Icon name="wallet" size={16} className="text-orange-300" />
+                  <Icon name="wallet" size={16} className="text-secondary" />
                   {formatFCFA(user.solde)}
                 </Link>
               )}
 
-              <div className="ml-1 flex items-center gap-2 border-l border-white/10 pl-2 sm:pl-3">
+              <div className="ml-1 flex items-center gap-2 border-l border-outline-variant/70 pl-2">
                 <Avatar
                   name={`${user.prenom} ${user.nom}`}
                   src={user.photo}
                   size="sm"
-                  className="ring-2 ring-white/10"
+                  className="ring-2 ring-outline-variant/40"
                 />
-                <span className="hidden text-sm font-medium text-slate-200 sm:inline">
-                  {user.prenom}
-                </span>
                 <button
                   onClick={handleLogout}
                   title="Déconnexion"
-                  className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
+                  className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-on-surface-variant transition-colors hover:bg-surface-container hover:text-on-surface"
                 >
                   <Icon name="logout" size={16} />
                   <span className="hidden md:inline">Déconnexion</span>
@@ -109,6 +124,6 @@ export default function Navbar() {
           )}
         </div>
       </div>
-    </nav>
+    </header>
   );
 }
