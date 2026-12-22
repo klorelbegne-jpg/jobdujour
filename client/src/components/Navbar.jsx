@@ -6,6 +6,7 @@ import { LOGO } from '../brand';
 import { formatFCFA } from '../format';
 import Avatar from './ui/Avatar';
 import Icon from './ui/Icon';
+import NotificationBell from './NotificationBell';
 
 // Header style Stitch : fond clair, flouté, bordure fine, logo + actions.
 export default function Navbar() {
@@ -105,6 +106,7 @@ export default function Navbar() {
             </>
           ) : (
             <>
+              <NotificationBell />
               {user.role === 'client' && (
                 <Link
                   to="/client/poster"

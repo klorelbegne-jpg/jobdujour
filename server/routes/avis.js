@@ -4,6 +4,26 @@ import { auth, requireRole } from '../middleware.js';
 
 const router = Router();
 
+// GET /api/avis?travailleur_id= — derniers avis reçus par un travailleur
+// (connecté requis : utilisé dans le dashboard client et le profil travailleur).
+router.get('/', auth, async (req, res) => {
+  const travailleurId = Number(req.query.travailleur_id);
+  if (!Number.isInteger(travailleurId) || travailleurId <= 0) {
+    return res.status(400).json({ error: 'travailleur_id invalide' });
+  }
+  const rows = await db
+    .prepare(
+      `SELECT a.id, a.note, a.commentaire, a.date_avis, a.tache_id,
+              u.prenom AS client_prenom, u.nom AS client_nom
+       FROM avis a
+       JOIN utilisateurs u ON u.id = a.client_id
+       WHERE a.travailleur_id = ?
+       ORDER BY a.id DESC LIMIT 20`
+    )
+    .all(travailleurId);
+  res.json(rows);
+});
+
 // POST /api/avis — noter un travailleur après une tâche terminée (client)
 router.post('/', auth, requireRole('client'), async (req, res) => {
   const { tache_id, note, commentaire } = req.body;

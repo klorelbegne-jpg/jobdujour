@@ -284,11 +284,25 @@ CREATE TABLE IF NOT EXISTS whatsapp_envois (
 );
 CREATE INDEX IF NOT EXISTS idx_whatsapp_envois_numero ON whatsapp_envois(numero, date_creation);
 
+CREATE TABLE IF NOT EXISTS notifications (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  utilisateur_id INTEGER NOT NULL,
+  type           TEXT NOT NULL,
+  titre          TEXT NOT NULL,
+  message        TEXT,
+  lien           TEXT,
+  lue            INTEGER NOT NULL DEFAULT 0,
+  date_creation  TEXT DEFAULT (datetime('now')),
+  FOREIGN KEY (utilisateur_id) REFERENCES utilisateurs(id) ON DELETE CASCADE
+);
+
 CREATE INDEX IF NOT EXISTS idx_transactions_utilisateur ON transactions(utilisateur_id);
 CREATE INDEX IF NOT EXISTS idx_transactions_tache       ON transactions(tache_id);
 CREATE INDEX IF NOT EXISTS idx_taches_client            ON taches(client_id);
 CREATE INDEX IF NOT EXISTS idx_taches_statut            ON taches(statut);
 CREATE INDEX IF NOT EXISTS idx_candidatures_travailleur ON candidatures(travailleur_id);
+CREATE INDEX IF NOT EXISTS idx_candidatures_tache       ON candidatures(tache_id);
+CREATE INDEX IF NOT EXISTS idx_notifications_user      ON notifications(utilisateur_id, lue, id);
 CREATE INDEX IF NOT EXISTS idx_avis_travailleur         ON avis(travailleur_id);
 CREATE INDEX IF NOT EXISTS idx_avis_tache               ON avis(tache_id);
 CREATE INDEX IF NOT EXISTS idx_litiges_tache            ON litiges(tache_id);

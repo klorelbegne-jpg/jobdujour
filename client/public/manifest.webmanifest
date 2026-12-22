@@ -8,9 +8,13 @@
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0B2C4A",
-  "theme_color": "#0B2C4A",
-  "categories": ["business", "productivity", "lifestyle"],
+  "background_color": "#F4F6FA",
+  "theme_color": "#173B61",
+  "categories": [
+    "business",
+    "productivity",
+    "lifestyle"
+  ],
   "icons": [
     {
       "src": "/assets/images/icon-192.png",
@@ -25,16 +29,10 @@
       "purpose": "any"
     },
     {
-      "src": "/assets/images/icon-512.png",
+      "src": "/assets/images/icon-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
-    },
-    {
-      "src": "/assets/images/logo_job_du_jour_icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any"
     }
   ]
 }

@@ -62,7 +62,7 @@ Comptes de démonstration, développement uniquement (mot de passe : `pass123`) 
 |------------|---------------------------------|
 | Frontend   | React 18 + Vite + Tailwind CSS  |
 | Backend    | Node.js + Express               |
-| Base de données | SQLite (fichier `database.sqlite`, créé automatiquement) |
+| Base de données | SQLite via `@libsql/client` — fichier local en dev, **Turso** (cloud) en production |
 | Auth       | JWT + bcrypt                    |
 | Navigation | React Router                    |
 
@@ -159,7 +159,9 @@ Autres issues : `annulee` (remboursement, avec frais si annulée après acceptat
 | `BUDGET_MAX` | `500000` | Plafond du budget d'une tâche |
 | `SOLDE_DEMO` | `50000` | Montant des recharges Mobile Money simulées des clients de démo (alias `RECHARGE_DEMO`) |
 | `JWT_SECRET` | — | Secret JWT (**obligatoire en production**) |
-| `DB_PATH` | `database.sqlite` | Chemin de la base (tests) |
+| `DB_PATH` | `database.sqlite` | Chemin de la base locale (tests / dev sans Turso) |
+| `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN` | — | Base Turso (requis en production serverless — prioritaire sur `DB_PATH`) |
+| `SEED_DEMO` | — | `1` = insérer les comptes/données de démo aussi en production (démo uniquement) |
 | `CORS_ORIGIN` | `*` | Origines autorisées (liste séparée par des virgules) |
 | `PORT` | `3001` | Port du serveur API |
 | `PAIEMENT_MODE` | `simulation` | `simulation` (développement uniquement, refusé en production) ou `cinpay` (débit réel Orange Money / MTN MoMo) |
@@ -189,6 +191,8 @@ Les recharges et retraits passent par une **file de paiements** (`paiements`) : 
 - `POST /api/portefeuille/recharger` (client) · `POST /api/portefeuille/retrait` (travailleur)
 - `POST /api/taches` (blocage) · `POST /api/taches/:id/terminer` (travailleur) · `POST /api/taches/:id/valider` (client) · `POST /api/taches/:id/annuler` · `POST /api/taches/:id/litige`
 - `GET /api/admin/transactions` · `GET /api/admin/litiges` · `POST /api/admin/litiges/:id/trancher`
+- `GET /api/notifications` · `POST /api/notifications/:id/lire` · `POST /api/notifications/lire-tout` — notifications in-app
+- `GET /api/avis?travailleur_id=` — derniers avis reçus par un travailleur
 - `PUT /api/position` — position GPS (client / travailleur)
 - `GET /api/taches?pres_de_moi=1&tri=distance&rayon_km=20` — proximité
 - `GET /api/portefeuille/paiements` · `GET /api/portefeuille/paiements/:reference/verifier` · `POST /api/paiements/webhook` — Mobile Money
@@ -264,3 +268,18 @@ Les 10 compétences de base sont insérées automatiquement. La migration est **
 - **Mobile First**, moderne (inspiration Yango / Jumia).
 - Couleurs : **bleu foncé** (`#1e3a8a`) + **orange** (`#f97316`).
 - Cartes arrondies, ombres douces, badges colorés par statut/catégorie.
+---
+
+## ☁️ Déploiement (production)
+
+Tout est hébergé sur **Vercel** — frontend statique + API Express en serverless (`api/index.js`), base **Turso** (SQLite cloud).
+
+```bash
+vercel --prod --yes   # build + déploiement (variables déjà configurées côté Vercel)
+```
+
+- Frontend : `client/` (Vite) — servi en statique.
+- API : `api/index.js` — fonction serverless, routes `/api/*` (voir `vercel.json`).
+- Base : `TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN` (variables Vercel chiffrées).
+- En local : `npm run dev` suffit — SQLite fichier (`file:database.sqlite`), pas besoin de Turso ni de tunnel.
+- PWA : `client/public/manifest.webmanifest` + `sw.js` (installable, cache shell uniquement — l'API n'est jamais cachée).

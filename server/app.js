@@ -16,6 +16,7 @@ import photoRoutes from './routes/photo.js';
 import paiementWebhook, { webhookRouter as paiementWebhookRaw } from './routes/paiements.js';
 import whatsappRoutes, { webhookRouter as whatsappWebhook } from './routes/whatsapp.js';
 import messagesRoutes from './routes/messages.js';
+import notificationsRoutes from './routes/notifications.js';
 import preuvesRoutes from './routes/preuves.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -53,6 +54,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/competences', competencesRoutes);
 app.use('/api/taches', tachesRoutes);
 app.use('/api/avis', avisRoutes);
+app.use('/api/notifications', notificationsRoutes);
 app.use('/api/travailleur', travailleurRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/portefeuille', portefeuilleRoutes);

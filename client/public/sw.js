@@ -1,7 +1,7 @@
 // Service worker minimal — rend l'app installable (PWA) et assure
 // un cache léger des ressources statiques. Le réseau reste prioritaire
 // pour les données (l'API ne doit jamais être servie depuis le cache).
-const CACHE = 'jdj-v3';
+const CACHE = 'jdj-v4';
 const SHELL = ['/', '/manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {

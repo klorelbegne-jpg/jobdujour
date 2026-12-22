@@ -4,6 +4,7 @@ import { auth, requireRole } from '../middleware.js';
 import { handleAsync } from '../http.js';
 import * as escrow from '../services/escrow.js';
 import { envoyerNotification } from '../services/whatsapp.js';
+import { notifier } from '../services/notifications.js';
 import { distanceKm, positionValide } from '../geo.js';
 
 const router = Router();
@@ -140,7 +141,7 @@ router.post('/candidatures/:id/decision', requireRole('client'), async (req, res
   }
   const cand = await db
     .prepare(
-      `SELECT c.id, c.tache_id, c.travailleur_id, c.statut AS statut_cand, t.client_id, t.statut AS statut_tache
+      `SELECT c.id, c.tache_id, c.travailleur_id, c.statut AS statut_cand, t.client_id, t.statut AS statut_tache, t.titre AS tache_titre
        FROM candidatures c JOIN taches t ON t.id = c.tache_id
        WHERE c.id = ?`
     )
@@ -153,6 +154,17 @@ router.post('/candidatures/:id/decision', requireRole('client'), async (req, res
   if (statut === 'acceptee' && cand.statut_tache !== 'en_attente') {
     return res.status(409).json({ error: "Cette tâche n'accepte plus de candidatures" });
   }
+
+  // Travailleurs dont la candidature passe à "refusée" suite à l'acceptation
+  // d'un concurrent : on les relève AVANT la mise à jour en masse.
+  const autresRefuses =
+    statut === 'acceptee'
+      ? await db
+          .prepare(
+            "SELECT travailleur_id FROM candidatures WHERE tache_id = ? AND id != ? AND statut = 'en_attente'"
+          )
+          .all(cand.tache_id, cand.id)
+      : [];
 
   await tx(async () => {
     await db.prepare('UPDATE candidatures SET statut = ? WHERE id = ?').run(statut, cand.id);
@@ -167,6 +179,30 @@ router.post('/candidatures/:id/decision', requireRole('client'), async (req, res
       ).run(cand.tache_id, cand.id);
     }
   });
+  const lien = `/travailleur/taches/${cand.tache_id}`;
+  if (statut === 'acceptee') {
+    await notifier(cand.travailleur_id, {
+      type: 'candidature_acceptee',
+      titre: 'Candidature acceptée',
+      message: `Ta candidature pour « ${cand.tache_titre} » a été retenue.`,
+      lien,
+    });
+    for (const r of autresRefuses) {
+      await notifier(r.travailleur_id, {
+        type: 'candidature_refusee',
+        titre: 'Candidature non retenue',
+        message: `« ${cand.tache_titre} » a été attribuée à un autre travailleur.`,
+        lien: '/travailleur/candidatures',
+      });
+    }
+  } else {
+    await notifier(cand.travailleur_id, {
+      type: 'candidature_refusee',
+      titre: 'Candidature refusée',
+      message: `Ta candidature pour « ${cand.tache_titre} » n'a pas été retenue.`,
+      lien: '/travailleur/candidatures',
+    });
+  }
   notify(
     cand.travailleur_id,
     statut === 'acceptee' ? 'candidature_acceptee' : 'candidature_refusee',
@@ -225,6 +261,12 @@ router.post('/:id/postuler', requireRole('travailleur'), async (req, res) => {
     tache.id,
     req.user.id
   );
+  await notifier(tache.client_id, {
+    type: 'candidature_recue',
+    titre: 'Nouvelle candidature',
+    message: `${worker.prenom} a postulé à « ${tache.titre} ».`,
+    lien: '/client/tableau',
+  });
   notify(tache.client_id, 'candidature_recue', [worker.prenom, tache.titre]);
   res.status(201).json({ message: 'Candidature envoyée' });
 });

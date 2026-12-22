@@ -17,6 +17,7 @@ import Profile from './pages/travailleur/Profile';
 import Portefeuille from './pages/Portefeuille';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import Conversation from './pages/Conversation';
+import Notifications from './pages/Notifications';
 
 export default function App() {
   const { user } = useAuth();
@@ -112,6 +113,15 @@ export default function App() {
               element={
                 <ProtectedRoute roles={['client', 'travailleur']}>
                   <Portefeuille />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/notifications"
+              element={
+                <ProtectedRoute roles={['client', 'travailleur', 'admin']}>
+                  <Notifications />
                 </ProtectedRoute>
               }
             />

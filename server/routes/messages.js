@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import db from '../database.js';
 import { auth } from '../middleware.js';
+import { notifier } from '../services/notifications.js';
 
 const router = Router();
 router.use(auth);
@@ -47,7 +48,7 @@ router.get('/:id/messages', async (req, res) => {
 
 // POST /api/taches/:id/messages — envoyer un message
 router.post('/:id/messages', async (req, res) => {
-  const { erreur } = await contexte(req.params.id, req.user.id);
+  const { erreur, tache } = await contexte(req.params.id, req.user.id);
   if (erreur) return res.status(erreur[0]).json({ error: erreur[1] });
 
   const contenu = typeof req.body?.contenu === 'string' ? req.body.contenu.trim() : '';
@@ -62,6 +63,14 @@ router.post('/:id/messages', async (req, res) => {
   const msg = await db
     .prepare(`${MESSAGE_SELECT} WHERE m.id = ?`)
     .get(info.lastInsertRowid);
+  // Notifie l'autre partie de la conversation.
+  const destinataire = tache.client_id === req.user.id ? tache.travailleur_id : tache.client_id;
+  await notifier(destinataire, {
+    type: 'message',
+    titre: 'Nouveau message',
+    message: `« ${tache.titre} » : ${contenu.slice(0, 120)}`,
+    lien: `/conversation/${tache.id}`,
+  });
   res.status(201).json({ ...msg, moi: true });
 });
 

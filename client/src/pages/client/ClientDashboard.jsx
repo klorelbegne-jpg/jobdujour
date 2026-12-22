@@ -294,6 +294,11 @@ export default function ClientDashboard() {
                                   <Icon name="star" size={14} className="text-orange-400" />{' '}
                                   {c.note_moyenne ? Number(c.note_moyenne).toFixed(1) : 'Nouveau'}{' '}
                                   <span className="text-slate-400 dark:text-slate-500">({c.nb_avis} avis)</span>
+                                  {Number(c.note_moyenne) >= 4.5 && c.nb_avis >= 5 && (
+                                    <span className="ml-1 inline-flex items-center gap-0.5 rounded-full bg-orange-100 dark:bg-orange-500/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-orange-700 dark:text-orange-400">
+                                      <Icon name="award" size={11} /> Top
+                                    </span>
+                                  )}
                                 </p>
                                 <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">
                                   {(c.competences || []).join(' · ') || 'Aucune compétence renseignée'}

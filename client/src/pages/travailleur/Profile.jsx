@@ -15,6 +15,7 @@ export default function Profile() {
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
+  const [avis, setAvis] = useState([]);
 
   const load = useCallback(async () => {
     try {
@@ -24,6 +25,11 @@ export default function Profile() {
       setSelected(p.competences.map((c) => c.nom));
       setDisponibilite(!!p.disponibilite);
       setPhoto(p.photo || '');
+      try {
+        setAvis(await api(`/avis?travailleur_id=${p.id}`));
+      } catch {
+        setAvis([]);
+      }
     } catch (e) {
       setError(e.message);
     } finally {
@@ -232,6 +238,46 @@ export default function Profile() {
           Enregistrer
         </Button>
       </form>
+
+      {/* Avis reçus des clients */}
+      <div className="card mt-6 p-6">
+        <h2 className="flex items-center gap-2 text-base font-bold text-on-surface dark:text-slate-100">
+          <Icon name="star" size={18} className="text-orange-400" />
+          Avis reçus
+          {profil?.nb_avis > 0 && (
+            <span className="text-sm font-semibold text-slate-500 dark:text-slate-400">
+              {profil.note_moyenne?.toFixed(1)} · {profil.nb_avis} avis
+            </span>
+          )}
+        </h2>
+        {avis.length === 0 ? (
+          <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">
+            Aucun avis pour le moment — ils apparaîtront après tes missions terminées.
+          </p>
+        ) : (
+          <ul className="mt-4 space-y-3">
+            {avis.map((a) => (
+              <li key={a.id} className="rounded-xl border border-slate-200 dark:border-ink-700 bg-slate-50 dark:bg-ink-800 p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                    {a.client_prenom} {a.client_nom?.[0]}.
+                  </p>
+                  <span className="flex items-center gap-0.5 text-sm font-bold text-orange-500">
+                    <Icon name="star" size={14} className="fill-current" />
+                    {a.note}/5
+                  </span>
+                </div>
+                {a.commentaire && (
+                  <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">« {a.commentaire} »</p>
+                )}
+                <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
+                  {new Date(a.date_avis.replace(' ', 'T') + 'Z').toLocaleDateString('fr-FR')}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }

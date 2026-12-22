@@ -7,6 +7,7 @@ import db, { tx } from '../database.js';
 import { config } from '../config.js';
 import * as paiement from './paiement.js';
 import { estMoyenValide, normaliserTelephone } from '../utils.js';
+import { notifier, notifierTravailleurs } from './notifications.js';
 
 export class EscrowError extends Error {
   constructor(code, message, status = 400) {
@@ -221,7 +222,7 @@ export async function publierAvecBlocage({ clientId, data }) {
   if (date_tache && !DATE_RE.test(date_tache)) fail('DATE_INVALIDE', 'Format de date invalide (AAAA-MM-JJ).');
   if (heure && !HEURE_RE.test(heure)) fail('HEURE_INVALIDE', 'Format d’heure invalide (HH:MM).');
 
-  return tx(async () => {
+  const result = await tx(async () => {
     const user = await qUser(clientId);
     assertNotSuspended(user);
     if (user.role !== 'client') fail('ROLE_INVALIDE', 'Réservé aux clients.', 403);
@@ -260,13 +261,24 @@ export async function publierAvecBlocage({ clientId, data }) {
     await debit(clientId, tacheId, 'blocage', budget, `TACHE-${tacheId}`);
     return { id: tacheId, solde: (await qUser(clientId)).solde, montant_bloque: budget };
   });
+  // Nouvelle mission visible par les travailleurs ayant la compétence correspondante.
+  await notifierTravailleurs(categorie, result.id, {
+    titre: 'Nouvelle tâche disponible',
+    message: `« ${titre} » — ${quartier || 'Yaoundé'} — ${budget} FCFA.`,
+    lien: '/travailleur/taches',
+  });
+  return result;
 }
 
 export async function declarerFin({ workerId, tacheId }) {
-  return tx(async () => {
+  let clientId = null;
+  let titre = '';
+  const result = await tx(async () => {
     const tache = await qTache(tacheId);
     if (!tache) fail('TACHE_INTROUVABLE', 'Tâche introuvable', 404);
     if (tache.travailleur_id !== workerId) fail('NON_AUTORISE', "Vous n'êtes pas le travailleur retenu.", 403);
+    clientId = tache.client_id;
+    titre = tache.titre;
     if (tache.statut !== 'en_cours' || tache.statut_paiement !== 'bloque') {
       fail('ETAT_INVALIDE', "Cette tâche ne peut pas être déclarée terminée.", 409);
     }
@@ -284,10 +296,19 @@ export async function declarerFin({ workerId, tacheId }) {
     ).run(nowIso(), tacheId);
     return { message: 'Fin déclarée. En attente de validation du client.' };
   });
+  await notifier(clientId, {
+    type: 'fin_declaree',
+    titre: 'Mission terminée — à valider',
+    message: `Le travailleur a déclaré « ${titre} » terminée. Vérifiez les photos de preuve.`,
+    lien: '/client/tableau',
+  });
+  return result;
 }
 
 export async function valider({ clientId, tacheId }) {
-  return tx(async () => {
+  let workerId = null;
+  let titre = '';
+  const result = await tx(async () => {
     const tache = await qTache(tacheId);
     if (!tache) fail('TACHE_INTROUVABLE', 'Tâche introuvable', 404);
     if (tache.client_id !== clientId) fail('NON_AUTORISE', "Vous n'êtes pas le client de cette tâche.", 403);
@@ -297,14 +318,27 @@ export async function valider({ clientId, tacheId }) {
     if (tache.statut !== 'a_valider') {
       fail('ETAT_INVALIDE', "La tâche doit être en attente de validation.", 409);
     }
+    workerId = tache.travailleur_id;
+    titre = tache.titre;
     return libererFonds(tache);
   });
+  await notifier(workerId, {
+    type: 'paiement_recu',
+    titre: 'Paiement reçu',
+    message: `« ${titre} » validée : ton paiement a été libéré sur ton portefeuille.`,
+    lien: '/portefeuille',
+  });
+  return result;
 }
 
 export async function annuler({ userId, role, tacheId }) {
-  return tx(async () => {
+  let autrui = null;
+  let titre = '';
+  const result = await tx(async () => {
     const tache = await qTache(tacheId);
     if (!tache) fail('TACHE_INTROUVABLE', 'Tâche introuvable', 404);
+    autrui = tache.client_id === userId ? tache.travailleur_id : tache.client_id;
+    titre = tache.titre;
     if (tache.statut_paiement !== 'bloque') {
       fail('DEJA_REGLE', 'Cette tâche a déjà été réglée.', 409);
     }
@@ -343,12 +377,25 @@ export async function annuler({ userId, role, tacheId }) {
     ).run(tache.id);
     return { rembourse, travailleur: frais };
   });
+  if (autrui) {
+    await notifier(autrui, {
+      type: 'tache_annulee',
+      titre: 'Mission annulée',
+      message: `« ${titre} » a été annulée. Les fonds bloqués sont remboursés selon les règles.`,
+      lien: role === 'travailleur' ? '/travailleur/candidatures' : '/client/tableau',
+    });
+  }
+  return result;
 }
 
 export async function ouvrirLitige({ userId, tacheId, motif }) {
-  return tx(async () => {
+  let autrui = null;
+  let titre = '';
+  const result = await tx(async () => {
     const tache = await qTache(tacheId);
     if (!tache) fail('TACHE_INTROUVABLE', 'Tâche introuvable', 404);
+    autrui = tache.client_id === userId ? tache.travailleur_id : tache.client_id;
+    titre = tache.titre;
     const concerne = tache.client_id === userId || tache.travailleur_id === userId;
     if (!concerne) fail('NON_AUTORISE', 'Action non autorisée.', 403);
     if (!['en_cours', 'a_valider'].includes(tache.statut) || tache.statut_paiement !== 'bloque') {
@@ -362,13 +409,25 @@ export async function ouvrirLitige({ userId, tacheId, motif }) {
     ).run(tacheId);
     return { litige_id: info.lastInsertRowid };
   });
+  if (autrui) {
+    await notifier(autrui, {
+      type: 'litige_ouvert',
+      titre: 'Litige ouvert',
+      message: `Un litige a été ouvert sur « ${titre} ». L'administrateur va trancher.`,
+      lien: null,
+    });
+  }
+  return result;
 }
 
 export async function trancherLitige({ litigeId, decision }) {
   if (!['rembourser', 'liberer', 'partager'].includes(decision)) {
     fail('DECISION_INVALIDE', 'Décision invalide.');
   }
-  return tx(async () => {
+  let clientId = null;
+  let workerId = null;
+  let titre = '';
+  const result = await tx(async () => {
     const litige = await db.prepare('SELECT * FROM litiges WHERE id = ?').get(litigeId);
     if (!litige) fail('LITIGE_INTROUVABLE', 'Litige introuvable', 404);
     if (litige.statut !== 'ouvert') fail('DEJA_TRANCHE', 'Ce litige est déjà tranché.', 409);
@@ -376,6 +435,9 @@ export async function trancherLitige({ litigeId, decision }) {
     if (!tache || tache.statut_paiement !== 'litige') {
       fail('ETAT_INVALIDE', 'Les fonds ne sont plus en litige.', 409);
     }
+    clientId = tache.client_id;
+    workerId = tache.travailleur_id;
+    titre = tache.titre;
     const budget = tache.montant_bloque;
     const plateforme = await qPlatform();
 
@@ -408,6 +470,17 @@ export async function trancherLitige({ litigeId, decision }) {
     ).run(decision, litige.id);
     return { decision };
   });
+  const libelles = {
+    rembourser: 'remboursée au client',
+    liberer: 'libérée au travailleur',
+    partager: 'partagée entre les deux parties',
+  };
+  const msg = `Le litige sur « ${titre} » a été tranché : fonds ${libelles[decision] || decision}.`;
+  await notifier(clientId, { type: 'litige_tranche', titre: 'Litige tranché', message: msg, lien: null });
+  if (workerId && workerId !== clientId) {
+    await notifier(workerId, { type: 'litige_tranche', titre: 'Litige tranché', message: msg, lien: null });
+  }
+  return result;
 }
 
 // ======================= AUTO-VALIDATION =======================
