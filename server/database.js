@@ -704,9 +704,9 @@ export function initDb() {
 
       // --- Environnement ---
       // Comptes et annonces de démonstration (mots de passe faibles connus, recharges
-      // simulées) : uniquement en développement. En production la base démarre vide,
-      // seul le compte administrateur (mot de passe aléatoire) est créé.
-      if (process.env.NODE_ENV !== 'production') {
+      // simulées) : uniquement en développement, sauf si SEED_DEMO=1 est posé
+      // explicitement (démo/hebergement de présentation).
+      if (process.env.NODE_ENV !== 'production' || process.env.SEED_DEMO === '1') {
         await seedDemoData();
         await migrerTachesDemo();
 
