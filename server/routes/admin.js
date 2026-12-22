@@ -1,34 +1,38 @@
 import { Router } from 'express';
 import db, { tx } from '../database.js';
 import { auth, requireRole } from '../middleware.js';
-import { handle } from '../http.js';
+import { handleAsync } from '../http.js';
 import * as escrow from '../services/escrow.js';
 
 const router = Router();
 router.use(auth, requireRole('admin'));
 
 // GET /api/admin/stats
-router.get('/stats', (req, res) => {
-  const clients = db.prepare("SELECT COUNT(*) AS n FROM utilisateurs WHERE role = 'client'").get().n;
-  const travailleurs = db.prepare("SELECT COUNT(*) AS n FROM utilisateurs WHERE role = 'travailleur'").get().n;
-  const taches = db.prepare('SELECT COUNT(*) AS n FROM taches').get().n;
-  const terminees = db.prepare("SELECT COUNT(*) AS n FROM taches WHERE statut = 'terminee'").get().n;
-  const fondsBloques = db
-    .prepare("SELECT COALESCE(SUM(montant_bloque), 0) AS n FROM taches WHERE statut_paiement = 'bloque'")
-    .get().n;
-  const commissions = db
-    .prepare("SELECT COALESCE(SUM(montant), 0) AS n FROM transactions WHERE type = 'commission'")
-    .get().n;
+router.get('/stats', async (req, res) => {
+  const clients = (await db.prepare("SELECT COUNT(*) AS n FROM utilisateurs WHERE role = 'client'").get()).n;
+  const travailleurs = (await db.prepare("SELECT COUNT(*) AS n FROM utilisateurs WHERE role = 'travailleur'").get()).n;
+  const taches = (await db.prepare('SELECT COUNT(*) AS n FROM taches').get()).n;
+  const terminees = (await db.prepare("SELECT COUNT(*) AS n FROM taches WHERE statut = 'terminee'").get()).n;
+  const fondsBloques = (
+    await db
+      .prepare("SELECT COALESCE(SUM(montant_bloque), 0) AS n FROM taches WHERE statut_paiement = 'bloque'")
+      .get()
+  ).n;
+  const commissions = (
+    await db
+      .prepare("SELECT COALESCE(SUM(montant), 0) AS n FROM transactions WHERE type = 'commission'")
+      .get()
+  ).n;
   res.json({ clients, travailleurs, taches, terminees, fonds_bloques: fondsBloques, commissions });
 });
 
 // GET /api/admin/transactions — journal global paginé
-router.get('/transactions', (req, res) => {
+router.get('/transactions', async (req, res) => {
   const page = Math.max(1, Number(req.query.page) || 1);
   const size = Math.min(100, Math.max(1, Number(req.query.pageSize) || 20));
   const offset = (page - 1) * size;
-  const total = db.prepare('SELECT COUNT(*) AS n FROM transactions').get().n;
-  const lignes = db
+  const total = (await db.prepare('SELECT COUNT(*) AS n FROM transactions').get()).n;
+  const lignes = await db
     .prepare(
       `SELECT tr.*, u.nom AS user_nom, u.prenom AS user_prenom, u.role AS user_role
        FROM transactions tr JOIN utilisateurs u ON u.id = tr.utilisateur_id
@@ -39,8 +43,8 @@ router.get('/transactions', (req, res) => {
 });
 
 // GET /api/admin/litiges — litiges non tranchés en premier
-router.get('/litiges', (req, res) => {
-  const rows = db
+router.get('/litiges', async (req, res) => {
+  const rows = await db
     .prepare(
       `SELECT l.*, t.titre, t.budget, t.montant_bloque, t.statut_paiement,
               uc.nom AS client_nom, uc.prenom AS client_prenom,
@@ -61,18 +65,18 @@ router.get('/litiges', (req, res) => {
      FROM preuves p JOIN utilisateurs u ON u.id = p.utilisateur_id
      WHERE p.tache_id = ? ORDER BY p.id ASC`
   );
-  for (const l of rows) l.preuves = qPreuves.all(l.tache_id);
+  for (const l of rows) l.preuves = await qPreuves.all(l.tache_id);
   res.json(rows);
 });
 
 // POST /api/admin/litiges/:id/trancher — { decision: 'rembourser' | 'liberer' | 'partager' }
 router.post('/litiges/:id/trancher', (req, res) =>
-  handle(res, () => escrow.trancherLitige({ litigeId: req.params.id, decision: req.body.decision }))
+  handleAsync(res, () => escrow.trancherLitige({ litigeId: req.params.id, decision: req.body.decision }))
 );
 
 // GET /api/admin/utilisateurs
-router.get('/utilisateurs', (req, res) => {
-  const rows = db
+router.get('/utilisateurs', async (req, res) => {
+  const rows = await db
     .prepare(
       `SELECT id, nom, prenom, telephone, ville, quartier, role, photo, disponibilite, suspendu, solde
        FROM utilisateurs ORDER BY id DESC`
@@ -82,8 +86,8 @@ router.get('/utilisateurs', (req, res) => {
 });
 
 // GET /api/admin/taches
-router.get('/taches', (req, res) => {
-  const rows = db
+router.get('/taches', async (req, res) => {
+  const rows = await db
     .prepare(
       `SELECT t.*, u.nom AS client_nom, u.prenom AS client_prenom
        FROM taches t JOIN utilisateurs u ON u.id = t.client_id
@@ -96,30 +100,30 @@ router.get('/taches', (req, res) => {
 // DELETE /api/admin/taches/:id
 // Sécurité : une tâche avec des fonds bloqués ('bloque') est remboursée au client
 // avant suppression ; une tâche en litige doit d'abord être tranchée.
-router.delete('/taches/:id', (req, res) => {
-  const tache = db.prepare('SELECT * FROM taches WHERE id = ?').get(req.params.id);
+router.delete('/taches/:id', async (req, res) => {
+  const tache = await db.prepare('SELECT * FROM taches WHERE id = ?').get(req.params.id);
   if (!tache) return res.status(404).json({ error: 'Tâche introuvable' });
   if (tache.statut_paiement === 'litige') {
     return res.status(409).json({ error: 'Tâche en litige : tranchez le litige avant de supprimer.' });
   }
   if (tache.statut_paiement === 'bloque' && tache.montant_bloque > 0) {
-    tx(() => {
-      db.prepare(
+    await tx(async () => {
+      await db.prepare(
         "INSERT INTO transactions (utilisateur_id, tache_id, type, montant, reference) VALUES (?, ?, 'remboursement', ?, ?)"
       ).run(tache.client_id, tache.id, tache.montant_bloque, `ADMIN-SUPPR-${tache.id}`);
-      db.prepare('UPDATE utilisateurs SET solde = solde + ? WHERE id = ?').run(tache.montant_bloque, tache.client_id);
-      db.prepare('DELETE FROM taches WHERE id = ?').run(tache.id);
+      await db.prepare('UPDATE utilisateurs SET solde = solde + ? WHERE id = ?').run(tache.montant_bloque, tache.client_id);
+      await db.prepare('DELETE FROM taches WHERE id = ?').run(tache.id);
     });
   } else {
-    db.prepare('DELETE FROM taches WHERE id = ?').run(tache.id);
+    await db.prepare('DELETE FROM taches WHERE id = ?').run(tache.id);
   }
   res.json({ message: 'Tâche supprimée' });
 });
 
 // PUT /api/admin/utilisateurs/:id/suspendre
-router.put('/utilisateurs/:id/suspendre', (req, res) => {
+router.put('/utilisateurs/:id/suspendre', async (req, res) => {
   const { suspendu } = req.body;
-  const info = db
+  const info = await db
     .prepare("UPDATE utilisateurs SET suspendu = ? WHERE id = ? AND role != 'admin'")
     .run(suspendu ? 1 : 0, req.params.id);
   if (!info.changes) return res.status(404).json({ error: 'Utilisateur introuvable ou protégé' });

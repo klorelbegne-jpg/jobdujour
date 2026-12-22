@@ -1,7 +1,6 @@
 import { Router } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import db from '../database.js';
 import { auth, requireRole } from '../middleware.js';
@@ -17,7 +16,7 @@ const MIME_EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp'
 const MAX_BYTES = 400 * 1024; // ~400 Ko après redimensionnement côté client
 
 // POST /api/photo — { image: "data:image/...;base64,..." } → sauvegarde + photo=URL
-router.post('/', (req, res) => {
+router.post('/', async (req, res) => {
   const image = req.body?.image;
   const m = typeof image === 'string' && image.match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/s);
   if (!m) return res.status(400).json({ error: 'Image invalide (JPEG, PNG ou WebP requis).' });
@@ -34,17 +33,17 @@ router.post('/', (req, res) => {
     return res.status(400).json({ error: 'Le fichier ne correspond pas à une image valide.' });
   }
 
-  // Une seule photo par utilisateur : on supprime l'ancienne.
-  const old = db.prepare('SELECT photo FROM utilisateurs WHERE id = ?').get(req.user.id)?.photo;
+  // Une seule photo par utilisateur : on supprime l'ancienne (fichier legacy
+  // /uploads uniquement — les nouvelles photos sont stockées en data URL en base).
+  const old = (await db.prepare('SELECT photo FROM utilisateurs WHERE id = ?').get(req.user.id))?.photo;
   if (old?.startsWith('/uploads/')) {
     try { fs.unlinkSync(path.join(UPLOADS, path.basename(old))); } catch { /* ignore */ }
   }
 
-  const name = `u${req.user.id}-${crypto.randomBytes(6).toString('hex')}.${MIME_EXT[mime]}`;
-  fs.writeFileSync(path.join(UPLOADS, name), buf);
-  const url = `/uploads/${name}`;
-  db.prepare('UPDATE utilisateurs SET photo = ? WHERE id = ?').run(url, req.user.id);
-  res.json({ photo: url });
+  // Stockage serverless-compatible : la data URL est conservée en base
+  // (pas de disque persistant sur Vercel). ~533 Ko max en base64.
+  await db.prepare('UPDATE utilisateurs SET photo = ? WHERE id = ?').run(image, req.user.id);
+  res.json({ photo: image });
 });
 
 export default router;

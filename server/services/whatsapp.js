@@ -55,9 +55,9 @@ const insertEnvoi = db.prepare(
   'INSERT INTO whatsapp_envois (numero, utilisateur_id, ip) VALUES (?, ?, ?)'
 );
 
-function assertLimiteDebit(numero, userId, ip) {
+async function assertLimiteDebit(numero, userId, ip) {
   const now = nowStr();
-  const last = qLastNumero.get(numero);
+  const last = await qLastNumero.get(numero);
   if (last) {
     const ecart = Date.parse(`${last.date_creation.replace(' ', 'T')}Z`) - Date.parse(`${now.replace(' ', 'T')}Z`);
     const restant = Math.ceil((config.otpRenvoiSecondes * 1000 + ecart) / 1000);
@@ -68,13 +68,13 @@ function assertLimiteDebit(numero, userId, ip) {
     }
   }
   const cutoff = sqliteNow(-3600 * 1000);
-  const nNum = qCountNumero.get(numero, cutoff).n;
-  const nUser = userId ? qCountUser.get(userId, cutoff).n : 0;
-  const nIp = ip ? qCountIp.get(ip, cutoff).n : 0;
+  const nNum = (await qCountNumero.get(numero, cutoff)).n;
+  const nUser = userId ? (await qCountUser.get(userId, cutoff)).n : 0;
+  const nIp = ip ? (await qCountIp.get(ip, cutoff)).n : 0;
   if (nNum >= config.otpMaxParHeure || nUser >= config.otpMaxParHeure || nIp >= config.otpMaxParHeure) {
     throw new WhatsappError('TROP_DE_ENVOIS', 'Trop de demandes. Réessayez plus tard.', 429);
   }
-  insertEnvoi.run(numero, userId ?? null, ip ?? null);
+  await insertEnvoi.run(numero, userId ?? null, ip ?? null);
 }
 
 // --- Appel API Graph (ou simulation) ---
@@ -123,12 +123,12 @@ const qVerifActive = db.prepare(
 
 export async function envoyerCodeVerification(numero, { userId = null, ip = null } = {}) {
   const n = normaliserNumero(numero);
-  assertLimiteDebit(n, userId, ip);
+  await assertLimiteDebit(n, userId, ip);
 
   const code = String(randomInt(0, 1000000)).padStart(6, '0');
   const codeHash = bcrypt.hashSync(code, 10);
   const expire = plusMs(config.otpDureeMinutes * 60 * 1000);
-  insertVerif.run(userId, n, codeHash, expire);
+  await insertVerif.run(userId, n, codeHash, expire);
 
   await callMeta(templatePayload(n, config.whatsappTemplateOtp, [code]));
 
@@ -146,7 +146,7 @@ const setUserWhatsapp = db.prepare(
   'UPDATE utilisateurs SET whatsapp = ?, whatsapp_verifie = 1 WHERE id = ?'
 );
 
-export function verifierCode(numero, code, { userId = null } = {}) {
+export async function verifierCode(numero, code, { userId = null } = {}) {
   let n;
   try {
     n = normaliserNumero(numero);
@@ -156,20 +156,20 @@ export function verifierCode(numero, code, { userId = null } = {}) {
   if (typeof code !== 'string' || !/^\d{6}$/.test(code.trim())) {
     throw new WhatsappError('CODE_INVALIDE', 'Code à 6 chiffres requis.');
   }
-  const row = qVerifActive.get(n, nowStr());
+  const row = await qVerifActive.get(n, nowStr());
   if (!row) throw new WhatsappError('CODE_EXPIRE', 'Code expiré ou introuvable. Demandez un nouveau code.', 410);
   if (row.essais >= config.otpMaxEssais) {
     throw new WhatsappError('TROP_ESSAIS', 'Trop d’essais. Demandez un nouveau code.', 429);
   }
   if (!bcrypt.compareSync(code.trim(), row.code_hash)) {
-    bumpEssais.run(row.id);
+    await bumpEssais.run(row.id);
     if (row.essais + 1 >= config.otpMaxEssais) {
       throw new WhatsappError('TROP_ESSAIS', 'Trop d’essais. Demandez un nouveau code.', 429);
     }
     throw new WhatsappError('CODE_INVALIDE', 'Code incorrect.', 400);
   }
-  setVerifie.run(row.id);
-  if (userId) setUserWhatsapp.run(n, userId);
+  await setVerifie.run(row.id);
+  if (userId) await setUserWhatsapp.run(n, userId);
   return { ok: true, numero: n };
 }
 
@@ -185,13 +185,13 @@ export async function envoyerNotification(numero, modele, variables = [], { user
     if (config.whatsappMode === 'simulation') {
       console.log(`  [WhatsApp simulation] notification "${modele}" -> ${n}`);
     }
-    insertNotif.run(userId, modele, 'envoye', null);
+    await insertNotif.run(userId, modele, 'envoye', null);
     return true;
   } catch (err) {
     // Un échec WhatsApp ne doit jamais casser l'opération principale.
     console.error(`  [WhatsApp] échec notification "${modele}" :`, err.code || err.message);
     try {
-      insertNotif.run(userId, modele, 'echec', String(err.code || err.message));
+      await insertNotif.run(userId, modele, 'echec', String(err.code || err.message));
     } catch {
       /* ignore */
     }

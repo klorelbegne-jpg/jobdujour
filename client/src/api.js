@@ -12,7 +12,7 @@ export function getToken() {
 // En prod VITE_API_URL pointe vers le backend : on préfixe les chemins relatifs.
 export function mediaUrl(path) {
   if (!path) return '';
-  if (/^https?:\/\//.test(path)) return path;
+  if (/^https?:\/\//.test(path) || path.startsWith('data:')) return path;
   const base = import.meta.env.VITE_API_URL?.replace(/\/$/, '');
   return base ? `${base}${path}` : path;
 }

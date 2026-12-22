@@ -27,15 +27,15 @@ const insertPaiement = db.prepare(
    VALUES (?, ?, ?, ?, ?, ?, ?, 'en_attente')`
 );
 
-export function getPaiement(reference) {
-  return qByRef.get(reference);
+export async function getPaiement(reference) {
+  return await qByRef.get(reference);
 }
 
 // Crée une demande de paiement et la soumet au provider.
 export async function initier({ userId, type, montant, moyen = 'orange_money', numero = null }) {
   const reference = `${type === 'recharge' ? 'PAY' : 'RET'}-${randomUUID()}`;
   const mode = provider().initier ? config.paiementMode : 'simulation';
-  const info = insertPaiement.run(userId, type, montant, moyen, numero, reference, mode);
+  const info = await insertPaiement.run(userId, type, montant, moyen, numero, reference, mode);
   const id = Number(info.lastInsertRowid);
   try {
     const res = await provider().initier({
@@ -47,44 +47,55 @@ export async function initier({ userId, type, montant, moyen = 'orange_money', n
       numero,
       description: `Job du Jour — ${type === 'recharge' ? 'recharge portefeuille' : 'retrait portefeuille'}`,
     });
-    db.prepare(
-      `UPDATE paiements SET statut = ?, provider_ref = ?, payment_url = ? WHERE id = ?`
-    ).run(res.statut || 'en_attente', res.provider_ref || null, res.payment_url || null, id);
+    await db
+      .prepare(`UPDATE paiements SET statut = ?, provider_ref = ?, payment_url = ? WHERE id = ?`)
+      .run(res.statut || 'en_attente', res.provider_ref || null, res.payment_url || null, id);
   } catch (err) {
-    db.prepare("UPDATE paiements SET statut = 'echoue', motif = ? WHERE id = ?").run(
+    await db.prepare("UPDATE paiements SET statut = 'echoue', motif = ? WHERE id = ?").run(
       String(err.message || err).slice(0, 200),
       id
     );
     throw new PaiementError(err.message || 'Le prestataire de paiement a échoué.', err.status || 502);
   }
-  return qById.get(id);
+  return await qById.get(id);
 }
 
 // Fait transiter un paiement 'en_attente' vers un statut final, en transaction,
 // après contrôle du montant et de la devise annoncés par le prestataire.
-function trancher(p, verdict) {
-  return tx(() => {
-    const frais = qByRef.get(p.reference);
+// Les statements sont préparés DANS le callback tx pour être routés vers la
+// transaction (AsyncLocalStorage) — qByRef/qById au niveau module la
+// contourneraient.
+async function trancher(p, verdict) {
+  return await tx(async () => {
+    const qByRefTx = db.prepare('SELECT * FROM paiements WHERE reference = ?');
+    const qByIdTx = db.prepare('SELECT * FROM paiements WHERE id = ?');
+    const frais = await qByRefTx.get(p.reference);
     if (!frais || frais.statut !== 'en_attente') return frais || p;
     if (verdict.devise && verdict.devise !== 'XAF') {
-      db.prepare(
-        "UPDATE paiements SET statut = 'echoue', motif = ?, date_confirmation = datetime('now') WHERE id = ?"
-      ).run(`DEVISE_INVALIDE (${verdict.devise})`, p.id);
-      return qById.get(p.id);
+      await db
+        .prepare(
+          "UPDATE paiements SET statut = 'echoue', motif = ?, date_confirmation = datetime('now') WHERE id = ?"
+        )
+        .run(`DEVISE_INVALIDE (${verdict.devise})`, p.id);
+      return await qByIdTx.get(p.id);
     }
     if (verdict.montant != null && Number(verdict.montant) !== Number(p.montant)) {
       // Le client a payé un montant différent de la demande : aucun crédit.
-      db.prepare(
-        "UPDATE paiements SET statut = 'echoue', motif = ?, date_confirmation = datetime('now') WHERE id = ?"
-      ).run(`MONTANT_DIVERGENT (${verdict.montant} ≠ ${p.montant})`, p.id);
-      return qById.get(p.id);
+      await db
+        .prepare(
+          "UPDATE paiements SET statut = 'echoue', motif = ?, date_confirmation = datetime('now') WHERE id = ?"
+        )
+        .run(`MONTANT_DIVERGENT (${verdict.montant} ≠ ${p.montant})`, p.id);
+      return await qByIdTx.get(p.id);
     }
     if (verdict.statut === 'reussi' || verdict.statut === 'echoue') {
-      db.prepare(
-        "UPDATE paiements SET statut = ?, motif = ?, date_confirmation = datetime('now') WHERE id = ?"
-      ).run(verdict.statut, verdict.motif || null, p.id);
+      await db
+        .prepare(
+          "UPDATE paiements SET statut = ?, motif = ?, date_confirmation = datetime('now') WHERE id = ?"
+        )
+        .run(verdict.statut, verdict.motif || null, p.id);
     }
-    return qById.get(p.id);
+    return await qByIdTx.get(p.id);
   });
 }
 
@@ -93,16 +104,16 @@ function trancher(p, verdict) {
 export async function confirmerWebhook(rawBody, headers = {}) {
   const verif = await provider().verifierWebhook(rawBody, headers);
   if (!verif.ok || !verif.reference) return null;
-  const p = qByRef.get(verif.reference);
+  const p = await qByRef.get(verif.reference);
   if (!p || p.statut !== 'en_attente') return p || null;
-  return trancher(p, verif);
+  return await trancher(p, verif);
 }
 
 // Sondage du statut réel auprès du prestataire (route authentifiée du
 // portefeuille) : complète le webhook si celui-ci est perdu, et applique
 // les mêmes contrôles de montant / devise. Idempotent.
 export async function verifierEtConfirmer(reference) {
-  const p = qByRef.get(String(reference));
+  const p = await qByRef.get(String(reference));
   if (!p) throw new PaiementError('Paiement introuvable.', 404);
   if (p.statut !== 'en_attente') return p;
   let verdict;
@@ -112,12 +123,12 @@ export async function verifierEtConfirmer(reference) {
     // Provider sans sondage actif (simulation déjà réglée à l'initiation).
     verdict = { statut: 'reussi' };
   }
-  return trancher(p, verdict);
+  return await trancher(p, verdict);
 }
 
 // Historique des paiements d'un utilisateur (pour le frontend).
-export function listerPaiements(userId, limit = 10) {
-  return db
+export async function listerPaiements(userId, limit = 10) {
+  return await db
     .prepare(
       `SELECT id, type, montant, moyen, numero, reference, statut, motif,
               payment_url, date_creation, date_confirmation

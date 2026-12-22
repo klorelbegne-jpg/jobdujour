@@ -8,8 +8,8 @@ router.use(auth);
 // Conversation privée entre le client et le travailleur retenu d'une tâche.
 // Accessible uniquement aux deux parties (admin exclu volontairement :
 // la modération passe par les litiges).
-function contexte(tacheId, userId) {
-  const tache = db
+async function contexte(tacheId, userId) {
+  const tache = await db
     .prepare('SELECT id, client_id, travailleur_id, statut, titre FROM taches WHERE id = ?')
     .get(tacheId);
   if (!tache) return { erreur: [404, 'Tâche introuvable'] };
@@ -32,21 +32,22 @@ const MESSAGE_SELECT = `
 `;
 
 // GET /api/taches/:id/messages — historique (200 derniers, chronologique)
-router.get('/:id/messages', (req, res) => {
-  const { erreur } = contexte(req.params.id, req.user.id);
+router.get('/:id/messages', async (req, res) => {
+  const { erreur } = await contexte(req.params.id, req.user.id);
   if (erreur) return res.status(erreur[0]).json({ error: erreur[1] });
-  const rows = db
-    .prepare(`${MESSAGE_SELECT} WHERE m.tache_id = ? ORDER BY m.id DESC LIMIT 200`)
-    .all(req.params.id)
-    .reverse();
+  const rows = (
+    await db
+      .prepare(`${MESSAGE_SELECT} WHERE m.tache_id = ? ORDER BY m.id DESC LIMIT 200`)
+      .all(req.params.id)
+  ).reverse();
   res.json(
     rows.map((m) => ({ ...m, moi: m.expediteur_id === req.user.id }))
   );
 });
 
 // POST /api/taches/:id/messages — envoyer un message
-router.post('/:id/messages', (req, res) => {
-  const { erreur } = contexte(req.params.id, req.user.id);
+router.post('/:id/messages', async (req, res) => {
+  const { erreur } = await contexte(req.params.id, req.user.id);
   if (erreur) return res.status(erreur[0]).json({ error: erreur[1] });
 
   const contenu = typeof req.body?.contenu === 'string' ? req.body.contenu.trim() : '';
@@ -54,11 +55,11 @@ router.post('/:id/messages', (req, res) => {
     return res.status(400).json({ error: 'Message vide ou trop long (1000 caractères max).' });
   }
 
-  const info = db
+  const info = await db
     .prepare('INSERT INTO messages (tache_id, expediteur_id, contenu) VALUES (?, ?, ?)')
     .run(req.params.id, req.user.id, contenu);
 
-  const msg = db
+  const msg = await db
     .prepare(`${MESSAGE_SELECT} WHERE m.id = ?`)
     .get(info.lastInsertRowid);
   res.status(201).json({ ...msg, moi: true });

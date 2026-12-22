@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { auth, requireRole } from '../middleware.js';
-import { handle, handleAsync } from '../http.js';
+import { handleAsync } from '../http.js';
 import * as escrow from '../services/escrow.js';
 import * as paiement from '../services/paiement.js';
 
@@ -9,12 +9,14 @@ router.use(auth);
 
 // GET /api/portefeuille — solde + historique paginé
 router.get('/', (req, res) =>
-  handle(res, () => escrow.getPortefeuille(req.user.id, req.query.page, req.query.pageSize))
+  handleAsync(res, async () => escrow.getPortefeuille(req.user.id, req.query.page, req.query.pageSize))
 );
 
 // GET /api/portefeuille/paiements — paiements récents (statuts Mobile Money)
 router.get('/paiements', (req, res) =>
-  handle(res, () => ({ paiements: escrow.listerPaiements(req.user.id, req.query.limit) }))
+  handleAsync(res, async () => ({
+    paiements: await escrow.listerPaiements(req.user.id, req.query.limit),
+  }))
 );
 
 // GET /api/portefeuille/paiements/:reference/verifier — sonde le statut RÉEL
@@ -23,14 +25,14 @@ router.get('/paiements', (req, res) =>
 // devise). Réservé au propriétaire du paiement.
 router.get('/paiements/:reference/verifier', (req, res) =>
   handleAsync(res, async () => {
-    const p = paiement.getPaiement(req.params.reference);
+    const p = await paiement.getPaiement(req.params.reference);
     if (!p || p.utilisateur_id !== req.user.id) {
       const err = new Error('Paiement introuvable');
       err.status = 404;
       throw err;
     }
     const verdict = await paiement.verifierEtConfirmer(req.params.reference);
-    if (verdict.statut === 'reussi') escrow.appliquerEffetPaiement(verdict.reference);
+    if (verdict.statut === 'reussi') await escrow.appliquerEffetPaiement(verdict.reference);
     return {
       paiement: {
         reference: verdict.reference,
@@ -38,7 +40,7 @@ router.get('/paiements/:reference/verifier', (req, res) =>
         motif: verdict.motif,
         montant: verdict.montant,
         payment_url: verdict.payment_url,
-        solde: escrow.getPortefeuille(req.user.id).solde,
+        solde: (await escrow.getPortefeuille(req.user.id)).solde,
       },
     };
   })
@@ -46,7 +48,7 @@ router.get('/paiements/:reference/verifier', (req, res) =>
 
 // POST /api/portefeuille/recharger — { montant, moyen, numero } (client)
 router.post('/recharger', requireRole('client'), (req, res) =>
-  handleAsync(res, () =>
+  handleAsync(res, async () =>
     escrow.recharger({
       clientId: req.user.id,
       montant: Number(req.body.montant),
@@ -58,7 +60,7 @@ router.post('/recharger', requireRole('client'), (req, res) =>
 
 // POST /api/portefeuille/retrait — { montant, moyen, numero } (travailleur)
 router.post('/retrait', requireRole('travailleur'), (req, res) =>
-  handleAsync(res, () =>
+  handleAsync(res, async () =>
     escrow.demanderRetrait({
       workerId: req.user.id,
       montant: Number(req.body.montant),

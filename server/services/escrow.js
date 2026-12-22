@@ -28,24 +28,30 @@ const HEURE_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 const nowIso = () => new Date().toISOString();
 
-// --- Requêtes préparées ---
-const qTache = db.prepare('SELECT * FROM taches WHERE id = ?');
-const qUser = db.prepare('SELECT * FROM utilisateurs WHERE id = ?');
-const qPlatform = db.prepare("SELECT id FROM utilisateurs WHERE role = 'admin' ORDER BY id LIMIT 1");
+// --- Requêtes : préparées à l'appel pour rester routées vers la transaction
+// courante (AsyncLocalStorage dans database.js) quand on est dans tx(). ---
+const qTache = (id) => db.prepare('SELECT * FROM taches WHERE id = ?').get(id);
+const qUser = (id) => db.prepare('SELECT * FROM utilisateurs WHERE id = ?').get(id);
+const qPlatform = () =>
+  db.prepare("SELECT id FROM utilisateurs WHERE role = 'admin' ORDER BY id LIMIT 1").get();
 
-const insertTx = db.prepare(
-  `INSERT INTO transactions (utilisateur_id, tache_id, type, montant, reference)
-   VALUES (?, ?, ?, ?, ?)`
-);
-const addSolde = db.prepare('UPDATE utilisateurs SET solde = solde + ? WHERE id = ?');
-
-function credit(userId, tacheId, type, montant, reference = null) {
-  insertTx.run(userId, tacheId, type, montant, reference);
-  addSolde.run(montant, userId);
+async function credit(userId, tacheId, type, montant, reference = null) {
+  await db
+    .prepare(
+      `INSERT INTO transactions (utilisateur_id, tache_id, type, montant, reference)
+       VALUES (?, ?, ?, ?, ?)`
+    )
+    .run(userId, tacheId, type, montant, reference);
+  await db.prepare('UPDATE utilisateurs SET solde = solde + ? WHERE id = ?').run(montant, userId);
 }
-function debit(userId, tacheId, type, montant, reference = null) {
-  insertTx.run(userId, tacheId, type, montant, reference);
-  addSolde.run(-montant, userId);
+async function debit(userId, tacheId, type, montant, reference = null) {
+  await db
+    .prepare(
+      `INSERT INTO transactions (utilisateur_id, tache_id, type, montant, reference)
+       VALUES (?, ?, ?, ?, ?)`
+    )
+    .run(userId, tacheId, type, montant, reference);
+  await db.prepare('UPDATE utilisateurs SET solde = solde + ? WHERE id = ?').run(-montant, userId);
 }
 
 function assertNotSuspended(user) {
@@ -54,14 +60,14 @@ function assertNotSuspended(user) {
 }
 
 // Libération des fonds (validation client OU automatique). À appeler DANS une tx.
-function libererFonds(tache) {
+async function libererFonds(tache) {
   const budget = tache.montant_bloque;
   const commission = Math.floor((budget * config.commissionPct) / 100);
   const net = budget - commission;
-  const plateforme = qPlatform.get();
-  if (plateforme) credit(plateforme.id, tache.id, 'commission', commission, `TACHE-${tache.id}`);
-  if (tache.travailleur_id) credit(tache.travailleur_id, tache.id, 'liberation', net, `TACHE-${tache.id}`);
-  db.prepare(
+  const plateforme = await qPlatform();
+  if (plateforme) await credit(plateforme.id, tache.id, 'commission', commission, `TACHE-${tache.id}`);
+  if (tache.travailleur_id) await credit(tache.travailleur_id, tache.id, 'liberation', net, `TACHE-${tache.id}`);
+  await db.prepare(
     "UPDATE taches SET statut = 'terminee', statut_paiement = 'libere', montant_bloque = 0 WHERE id = ?"
   ).run(tache.id);
   return { commission, net };
@@ -72,23 +78,23 @@ function libererFonds(tache) {
 // Applique l'effet d'un paiement confirmé sur le solde (idempotent via
 // effet_applique). Appelé juste après initier() si le provider répond
 // 'reussi' tout de suite (simulation), et par le webhook sinon.
-export function appliquerEffetPaiement(reference) {
-  return tx(() => {
-    const p = paiement.getPaiement(reference);
+export async function appliquerEffetPaiement(reference) {
+  return tx(async () => {
+    const p = await paiement.getPaiement(reference);
     if (!p || p.statut !== 'reussi' || p.effet_applique) {
       return { applique: false, paiement: p };
     }
-    const user = qUser.get(p.utilisateur_id);
+    const user = await qUser(p.utilisateur_id);
     if (p.type === 'recharge') {
-      credit(p.utilisateur_id, null, 'recharge', p.montant, p.reference);
+      await credit(p.utilisateur_id, null, 'recharge', p.montant, p.reference);
     } else {
       if (!user || user.solde < p.montant) {
-        db.prepare("UPDATE paiements SET statut = 'echoue', motif = 'SOLDE_INSUFFISANT' WHERE id = ?").run(p.id);
+        await db.prepare("UPDATE paiements SET statut = 'echoue', motif = 'SOLDE_INSUFFISANT' WHERE id = ?").run(p.id);
         return { applique: false, erreur: 'SOLDE_INSUFFISANT', paiement: p };
       }
-      debit(p.utilisateur_id, null, 'retrait', p.montant, p.reference);
+      await debit(p.utilisateur_id, null, 'retrait', p.montant, p.reference);
     }
-    db.prepare('UPDATE paiements SET effet_applique = 1 WHERE id = ?').run(p.id);
+    await db.prepare('UPDATE paiements SET effet_applique = 1 WHERE id = ?').run(p.id);
     return { applique: true, paiement: p };
   });
 }
@@ -121,18 +127,18 @@ export async function recharger({ clientId, montant, moyen, numero }) {
   if (montant > config.rechargeMax) {
     fail('MONTANT_TOO_HIGH', `La recharge est plafonnée à ${config.rechargeMax} FCFA.`);
   }
-  const user = qUser.get(clientId);
+  const user = await qUser(clientId);
   assertNotSuspended(user);
   if (user.role !== 'client') fail('ROLE_INVALIDE', 'Réservé aux clients.', 403);
 
   const { moyen: m, numero: n } = validerMoyenNumero(moyen, numero);
   const p = await paiement.initier({ userId: clientId, type: 'recharge', montant, moyen: m, numero: n });
-  if (p.statut === 'reussi') appliquerEffetPaiement(p.reference);
+  if (p.statut === 'reussi') await appliquerEffetPaiement(p.reference);
   return {
     reference: p.reference,
     statut: p.statut,
     payment_url: p.payment_url,
-    solde: qUser.get(clientId).solde,
+    solde: (await qUser(clientId)).solde,
   };
 }
 
@@ -142,36 +148,38 @@ export async function demanderRetrait({ workerId, montant, moyen, numero }) {
   if (montant < config.retraitMin) {
     fail('MONTANT_TOO_LOW', `Le retrait minimum est de ${config.retraitMin} FCFA.`);
   }
-  const user = qUser.get(workerId);
+  const user = await qUser(workerId);
   assertNotSuspended(user);
   if (user.role !== 'travailleur') fail('ROLE_INVALIDE', 'Réservé aux travailleurs.', 403);
   if (user.solde < montant) fail('SOLDE_INSUFFISANT', 'Solde insuffisant pour ce retrait.', 409);
 
   const { moyen: m, numero: n } = validerMoyenNumero(moyen, numero);
   const p = await paiement.initier({ userId: workerId, type: 'retrait', montant, moyen: m, numero: n });
-  if (p.statut === 'reussi') appliquerEffetPaiement(p.reference);
+  if (p.statut === 'reussi') await appliquerEffetPaiement(p.reference);
   return {
     reference: p.reference,
     statut: p.statut,
     payment_url: p.payment_url,
-    solde: qUser.get(workerId).solde,
+    solde: (await qUser(workerId)).solde,
   };
 }
 
-export function listerPaiements(userId, limit = 10) {
+export async function listerPaiements(userId, limit = 10) {
   return paiement.listerPaiements(userId, limit);
 }
 
-export function getPortefeuille(userId, page = 1, pageSize = 20) {
-  const user = qUser.get(userId);
+export async function getPortefeuille(userId, page = 1, pageSize = 20) {
+  const user = await qUser(userId);
   if (!user) fail('UTILISATEUR_INTROUVABLE', 'Utilisateur introuvable', 404);
   const p = Math.max(1, Number(page) || 1);
   const size = Math.min(100, Math.max(1, Number(pageSize) || 20));
   const offset = (p - 1) * size;
-  const total = db
-    .prepare('SELECT COUNT(*) AS n FROM transactions WHERE utilisateur_id = ?')
-    .get(userId).n;
-  const lignes = db
+  const total = (
+    await db
+      .prepare('SELECT COUNT(*) AS n FROM transactions WHERE utilisateur_id = ?')
+      .get(userId)
+  ).n;
+  const lignes = await db
     .prepare(
       `SELECT id, tache_id, type, montant, reference, date_creation
        FROM transactions WHERE utilisateur_id = ?
@@ -183,7 +191,7 @@ export function getPortefeuille(userId, page = 1, pageSize = 20) {
 
 // ======================= TÂCHES =======================
 
-export function publierAvecBlocage({ clientId, data }) {
+export async function publierAvecBlocage({ clientId, data }) {
   const budget = Number(data.budget);
   const titre = clean(data.titre, 120);
   const categorie = clean(data.categorie, 60);
@@ -213,8 +221,8 @@ export function publierAvecBlocage({ clientId, data }) {
   if (date_tache && !DATE_RE.test(date_tache)) fail('DATE_INVALIDE', 'Format de date invalide (AAAA-MM-JJ).');
   if (heure && !HEURE_RE.test(heure)) fail('HEURE_INVALIDE', 'Format d’heure invalide (HH:MM).');
 
-  return tx(() => {
-    const user = qUser.get(clientId);
+  return tx(async () => {
+    const user = await qUser(clientId);
     assertNotSuspended(user);
     if (user.role !== 'client') fail('ROLE_INVALIDE', 'Réservé aux clients.', 403);
     if (!user.whatsapp_verifie) {
@@ -227,7 +235,7 @@ export function publierAvecBlocage({ clientId, data }) {
         409
       );
     }
-    const info = db
+    const info = await db
       .prepare(
         `INSERT INTO taches
            (client_id, titre, categorie, description, quartier, date_tache, heure, budget, whatsapp,
@@ -249,36 +257,38 @@ export function publierAvecBlocage({ clientId, data }) {
         longitude
       );
     const tacheId = info.lastInsertRowid;
-    debit(clientId, tacheId, 'blocage', budget, `TACHE-${tacheId}`);
-    return { id: tacheId, solde: qUser.get(clientId).solde, montant_bloque: budget };
+    await debit(clientId, tacheId, 'blocage', budget, `TACHE-${tacheId}`);
+    return { id: tacheId, solde: (await qUser(clientId)).solde, montant_bloque: budget };
   });
 }
 
-export function declarerFin({ workerId, tacheId }) {
-  return tx(() => {
-    const tache = qTache.get(tacheId);
+export async function declarerFin({ workerId, tacheId }) {
+  return tx(async () => {
+    const tache = await qTache(tacheId);
     if (!tache) fail('TACHE_INTROUVABLE', 'Tâche introuvable', 404);
     if (tache.travailleur_id !== workerId) fail('NON_AUTORISE', "Vous n'êtes pas le travailleur retenu.", 403);
     if (tache.statut !== 'en_cours' || tache.statut_paiement !== 'bloque') {
       fail('ETAT_INVALIDE', "Cette tâche ne peut pas être déclarée terminée.", 409);
     }
     // Vérification : au moins une photo de preuve du travail réalisé.
-    const nbPreuves = db
-      .prepare('SELECT COUNT(*) AS n FROM preuves WHERE tache_id = ? AND utilisateur_id = ?')
-      .get(tacheId, workerId).n;
+    const nbPreuves = (
+      await db
+        .prepare('SELECT COUNT(*) AS n FROM preuves WHERE tache_id = ? AND utilisateur_id = ?')
+        .get(tacheId, workerId)
+    ).n;
     if (nbPreuves === 0) {
       fail('PREUVE_MANQUANTE', 'Ajoutez au moins une photo de preuve avant de déclarer la tâche terminée.');
     }
-    db.prepare(
+    await db.prepare(
       "UPDATE taches SET statut = 'a_valider', date_declaration_fin = ? WHERE id = ?"
     ).run(nowIso(), tacheId);
     return { message: 'Fin déclarée. En attente de validation du client.' };
   });
 }
 
-export function valider({ clientId, tacheId }) {
-  return tx(() => {
-    const tache = qTache.get(tacheId);
+export async function valider({ clientId, tacheId }) {
+  return tx(async () => {
+    const tache = await qTache(tacheId);
     if (!tache) fail('TACHE_INTROUVABLE', 'Tâche introuvable', 404);
     if (tache.client_id !== clientId) fail('NON_AUTORISE', "Vous n'êtes pas le client de cette tâche.", 403);
     if (tache.statut_paiement !== 'bloque') {
@@ -291,9 +301,9 @@ export function valider({ clientId, tacheId }) {
   });
 }
 
-export function annuler({ userId, role, tacheId }) {
-  return tx(() => {
-    const tache = qTache.get(tacheId);
+export async function annuler({ userId, role, tacheId }) {
+  return tx(async () => {
+    const tache = await qTache(tacheId);
     if (!tache) fail('TACHE_INTROUVABLE', 'Tâche introuvable', 404);
     if (tache.statut_paiement !== 'bloque') {
       fail('DEJA_REGLE', 'Cette tâche a déjà été réglée.', 409);
@@ -306,8 +316,8 @@ export function annuler({ userId, role, tacheId }) {
     // Avant acceptation d'un travailleur : remboursement intégral.
     if (tache.statut === 'en_attente' || !tache.travailleur_id) {
       if (!estClient) fail('NON_AUTORISE', 'Seul le client peut annuler à cette étape.', 403);
-      credit(tache.client_id, tache.id, 'remboursement', budget, `TACHE-${tache.id}`);
-      db.prepare(
+      await credit(tache.client_id, tache.id, 'remboursement', budget, `TACHE-${tache.id}`);
+      await db.prepare(
         "UPDATE taches SET statut = 'annulee', statut_paiement = 'rembourse', montant_bloque = 0 WHERE id = ?"
       ).run(tache.id);
       return { rembourse: budget, travailleur: 0 };
@@ -316,8 +326,8 @@ export function annuler({ userId, role, tacheId }) {
     // Après acceptation.
     if (estTravailleur) {
       // Travailleur annule : remboursement intégral au client.
-      credit(tache.client_id, tache.id, 'remboursement', budget, `TACHE-${tache.id}`);
-      db.prepare(
+      await credit(tache.client_id, tache.id, 'remboursement', budget, `TACHE-${tache.id}`);
+      await db.prepare(
         "UPDATE taches SET statut = 'annulee', statut_paiement = 'rembourse', montant_bloque = 0 WHERE id = ?"
       ).run(tache.id);
       return { rembourse: budget, travailleur: 0 };
@@ -326,74 +336,74 @@ export function annuler({ userId, role, tacheId }) {
     // Client annule après acceptation : frais pour le travailleur, reste remboursé.
     const frais = Math.floor((budget * config.fraisAnnulationPct) / 100);
     const rembourse = budget - frais;
-    if (frais > 0) credit(tache.travailleur_id, tache.id, 'frais_annulation', frais, `TACHE-${tache.id}`);
-    credit(tache.client_id, tache.id, 'remboursement', rembourse, `TACHE-${tache.id}`);
-    db.prepare(
+    if (frais > 0) await credit(tache.travailleur_id, tache.id, 'frais_annulation', frais, `TACHE-${tache.id}`);
+    await credit(tache.client_id, tache.id, 'remboursement', rembourse, `TACHE-${tache.id}`);
+    await db.prepare(
       "UPDATE taches SET statut = 'annulee', statut_paiement = 'rembourse', montant_bloque = 0 WHERE id = ?"
     ).run(tache.id);
     return { rembourse, travailleur: frais };
   });
 }
 
-export function ouvrirLitige({ userId, tacheId, motif }) {
-  return tx(() => {
-    const tache = qTache.get(tacheId);
+export async function ouvrirLitige({ userId, tacheId, motif }) {
+  return tx(async () => {
+    const tache = await qTache(tacheId);
     if (!tache) fail('TACHE_INTROUVABLE', 'Tâche introuvable', 404);
     const concerne = tache.client_id === userId || tache.travailleur_id === userId;
     if (!concerne) fail('NON_AUTORISE', 'Action non autorisée.', 403);
     if (!['en_cours', 'a_valider'].includes(tache.statut) || tache.statut_paiement !== 'bloque') {
       fail('ETAT_INVALIDE', "Un litige ne peut être ouvert qu'à ces étapes.", 409);
     }
-    const info = db
+    const info = await db
       .prepare('INSERT INTO litiges (tache_id, ouvert_par, motif) VALUES (?, ?, ?)')
       .run(tacheId, userId, motif || '');
-    db.prepare(
+    await db.prepare(
       "UPDATE taches SET statut = 'litige', statut_paiement = 'litige' WHERE id = ?"
     ).run(tacheId);
     return { litige_id: info.lastInsertRowid };
   });
 }
 
-export function trancherLitige({ litigeId, decision }) {
+export async function trancherLitige({ litigeId, decision }) {
   if (!['rembourser', 'liberer', 'partager'].includes(decision)) {
     fail('DECISION_INVALIDE', 'Décision invalide.');
   }
-  return tx(() => {
-    const litige = db.prepare('SELECT * FROM litiges WHERE id = ?').get(litigeId);
+  return tx(async () => {
+    const litige = await db.prepare('SELECT * FROM litiges WHERE id = ?').get(litigeId);
     if (!litige) fail('LITIGE_INTROUVABLE', 'Litige introuvable', 404);
     if (litige.statut !== 'ouvert') fail('DEJA_TRANCHE', 'Ce litige est déjà tranché.', 409);
-    const tache = qTache.get(litige.tache_id);
+    const tache = await qTache(litige.tache_id);
     if (!tache || tache.statut_paiement !== 'litige') {
       fail('ETAT_INVALIDE', 'Les fonds ne sont plus en litige.', 409);
     }
     const budget = tache.montant_bloque;
-    const plateforme = qPlatform.get();
+    const plateforme = await qPlatform();
 
     if (decision === 'rembourser') {
-      credit(tache.client_id, tache.id, 'remboursement', budget, `LITIGE-${litige.id}`);
-      db.prepare(
+      await credit(tache.client_id, tache.id, 'remboursement', budget, `LITIGE-${litige.id}`);
+      await db.prepare(
         "UPDATE taches SET statut = 'annulee', statut_paiement = 'rembourse', montant_bloque = 0 WHERE id = ?"
       ).run(tache.id);
     } else if (decision === 'liberer') {
       const commission = Math.floor((budget * config.commissionPct) / 100);
       const net = budget - commission;
-      if (plateforme) credit(plateforme.id, tache.id, 'commission', commission, `LITIGE-${litige.id}`);
-      if (tache.travailleur_id) credit(tache.travailleur_id, tache.id, 'liberation', net, `LITIGE-${litige.id}`);
-      db.prepare(
+      if (plateforme) await credit(plateforme.id, tache.id, 'commission', commission, `LITIGE-${litige.id}`);
+      if (tache.travailleur_id) await credit(tache.travailleur_id, tache.id, 'liberation', net, `LITIGE-${litige.id}`);
+      await db.prepare(
         "UPDATE taches SET statut = 'terminee', statut_paiement = 'libere', montant_bloque = 0 WHERE id = ?"
       ).run(tache.id);
     } else {
       // partager : 50 / 50, sans commission.
       const part = Math.floor(budget / 2);
       const reste = budget - part;
-      if (tache.travailleur_id) credit(tache.travailleur_id, tache.id, 'liberation', part, `LITIGE-${litige.id}`);
-      credit(tache.client_id, tache.id, 'remboursement', reste, `LITIGE-${litige.id}`);
-      db.prepare(
+      if (tache.travailleur_id) await credit(tache.travailleur_id, tache.id, 'liberation', part, `LITIGE-${litige.id}`);
+      await credit(tache.client_id, tache.id, 'remboursement', reste, `LITIGE-${litige.id}`);
+      await db.prepare(
         "UPDATE taches SET statut = 'terminee', statut_paiement = 'libere', montant_bloque = 0 WHERE id = ?"
       ).run(tache.id);
     }
 
-    db.prepare(
+    await db.prepare(
       "UPDATE litiges SET statut = 'tranche', decision = ? WHERE id = ?"
     ).run(decision, litige.id);
     return { decision };
@@ -403,10 +413,10 @@ export function trancherLitige({ litigeId, decision }) {
 // ======================= AUTO-VALIDATION =======================
 
 // Libère les fonds des tâches en a_valider dont le délai est dépassé. Idempotent.
-export function autoValidation() {
+export async function autoValidation() {
   const deadlineMs = config.autoValidationHeures * 3600 * 1000;
   const now = Date.now();
-  const candidates = db
+  const candidates = await db
     .prepare(
       "SELECT * FROM taches WHERE statut = 'a_valider' AND statut_paiement = 'bloque' AND date_declaration_fin IS NOT NULL"
     )
@@ -416,10 +426,10 @@ export function autoValidation() {
     const decl = Date.parse(tache.date_declaration_fin);
     if (Number.isNaN(decl)) continue;
     if (now - decl >= deadlineMs) {
-      tx(() => {
-        const fresh = qTache.get(tache.id);
+      await tx(async () => {
+        const fresh = await qTache(tache.id);
         if (fresh && fresh.statut === 'a_valider' && fresh.statut_paiement === 'bloque') {
-          libererFonds(fresh);
+          await libererFonds(fresh);
         }
       });
       liberees += 1;

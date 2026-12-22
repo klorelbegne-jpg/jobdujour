@@ -12,7 +12,7 @@ if (!JWT_SECRET) {
 const qSuspendu = db.prepare('SELECT suspendu FROM utilisateurs WHERE id = ?');
 
 // Vérifie le token JWT, le compte (suspension) et attache req.user = { id, role }
-export function auth(req, res, next) {
+export async function auth(req, res, next) {
   const header = req.headers.authorization || '';
   if (!header.startsWith('Bearer ')) {
     return res.status(401).json({ error: 'Token manquant' });
@@ -20,7 +20,7 @@ export function auth(req, res, next) {
   const token = header.slice(7);
   try {
     req.user = jwt.verify(token, JWT_SECRET);
-    const row = qSuspendu.get(req.user.id);
+    const row = await qSuspendu.get(req.user.id);
     if (!row) return res.status(401).json({ error: 'Compte introuvable' });
     if (row.suspendu) {
       return res.status(403).json({ error: 'Ce compte a été suspendu. Contacte l’administrateur.' });

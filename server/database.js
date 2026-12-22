@@ -1,4 +1,5 @@
-import { DatabaseSync } from 'node:sqlite';
+import { createClient } from '@libsql/client';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import path from 'path';
@@ -8,20 +9,83 @@ import { config } from './config.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DB_PATH = process.env.DB_PATH || path.join(__dirname, '..', 'database.sqlite');
 
-const db = new DatabaseSync(DB_PATH);
-db.exec('PRAGMA journal_mode = WAL;');
-db.exec('PRAGMA foreign_keys = ON;');
+// Turso (libsql://...) en production, fichier SQLite local en dev/test.
+const client = createClient({
+  url: process.env.TURSO_DATABASE_URL || `file:${DB_PATH}`,
+  authToken: process.env.TURSO_AUTH_TOKEN || undefined,
+});
 
-// Transaction atomique synchrone (driver node:sqlite, pas de .transaction()).
-export function tx(fn) {
-  db.exec('BEGIN');
+// --- Couche de compatibilité : même surface que node:sqlite, mais async ---
+// db.prepare(sql) reste synchrone et retourne un statement dont
+// get()/all()/run() sont des promesses. all() renvoie un tableau,
+// run() renvoie { changes, lastInsertRowid } comme avant.
+
+const normArgs = (args) =>
+  args.flatMap((a) => (Array.isArray(a) ? a : [a])).map((a) => (a === undefined ? null : a));
+
+function wrapResultSet(r) {
+  return { rows: r.rows, rowsAffected: r.rowsAffected, lastInsertRowid: r.lastInsertRowid };
+}
+
+function clientStmt(sql) {
+  const exec = (args) => client.execute({ sql, args: normArgs(args) });
+  return {
+    get: async (...args) => (await exec(args)).rows[0],
+    all: async (...args) => (await exec(args)).rows,
+    run: async (...args) => {
+      const r = await exec(args);
+      return { changes: r.rowsAffected, lastInsertRowid: r.lastInsertRowid };
+    },
+  };
+}
+
+function txStmt(tx, sql) {
+  const exec = (args) => tx.execute({ sql, args: normArgs(args) });
+  return {
+    get: async (...args) => (await exec(args)).rows[0],
+    all: async (...args) => (await exec(args)).rows,
+    run: async (...args) => {
+      const r = await exec(args);
+      return { changes: r.rowsAffected, lastInsertRowid: r.lastInsertRowid };
+    },
+  };
+}
+
+// Transaction interactive courante (AsyncLocalStorage) : db.prepare()
+// l'utilise automatiquement à l'intérieur de tx().
+const txStore = new AsyncLocalStorage();
+
+export const db = {
+  prepare(sql) {
+    const tx = txStore.getStore();
+    return tx ? txStmt(tx, sql) : clientStmt(sql);
+  },
+  // Exécute un script multi-statements (séparés par ';').
+  async exec(script) {
+    const stmts = script
+      .split(';')
+      .map((s) => s.trim())
+      .filter((s) => s && !/^(BEGIN|COMMIT|END|PRAGMA\s+foreign_keys)/i.test(s));
+    if (stmts.length === 0) return;
+    if (stmts.length === 1) {
+      await client.execute(stmts[0]);
+      return;
+    }
+    await client.batch(stmts, 'write');
+  },
+};
+
+// Transaction atomique : fn() peut être async et utiliser db.prepare()
+// normalement — toutes les requêtes sont routées vers la transaction.
+export async function tx(fn) {
+  const t = await client.transaction('write');
   try {
-    const result = fn();
-    db.exec('COMMIT');
+    const result = await txStore.run(t, fn);
+    await t.commit();
     return result;
   } catch (err) {
     try {
-      db.exec('ROLLBACK');
+      await t.rollback();
     } catch {
       /* ignore */
     }
@@ -29,7 +93,8 @@ export function tx(fn) {
   }
 }
 
-db.exec(`
+// --- Schéma ---
+const SCHEMA = `
 CREATE TABLE IF NOT EXISTS utilisateurs (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
   nom           TEXT NOT NULL,
@@ -221,117 +286,30 @@ CREATE INDEX IF NOT EXISTS idx_messages_tache           ON messages(tache_id, id
 CREATE INDEX IF NOT EXISTS idx_preuves_tache            ON preuves(tache_id);
 CREATE INDEX IF NOT EXISTS idx_paiements_utilisateur    ON paiements(utilisateur_id);
 CREATE INDEX IF NOT EXISTS idx_paiements_reference      ON paiements(reference);
-`);
+`;
 
 // --- Migrations idempotentes (bases existantes) ---
-function columnNames(table) {
-  return db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+async function columnNames(table) {
+  return (await db.prepare(`PRAGMA table_info(${table})`).all()).map((c) => c.name);
 }
-
-// utilisateurs.solde
-if (!columnNames('utilisateurs').includes('solde')) {
-  db.exec('ALTER TABLE utilisateurs ADD COLUMN solde INTEGER NOT NULL DEFAULT 0');
-}
-
-// utilisateurs.whatsapp / whatsapp_verifie / notifications_opt_in
-{
-  const ucols = columnNames('utilisateurs');
-  if (!ucols.includes('whatsapp')) {
-    db.exec('ALTER TABLE utilisateurs ADD COLUMN whatsapp TEXT');
-  }
-  if (!ucols.includes('whatsapp_verifie')) {
-    db.exec('ALTER TABLE utilisateurs ADD COLUMN whatsapp_verifie INTEGER NOT NULL DEFAULT 0');
-  }
-  if (!ucols.includes('notifications_opt_in')) {
-    db.exec('ALTER TABLE utilisateurs ADD COLUMN notifications_opt_in INTEGER NOT NULL DEFAULT 1');
-  }
-  if (!ucols.includes('latitude')) {
-    db.exec('ALTER TABLE utilisateurs ADD COLUMN latitude REAL');
-  }
-  if (!ucols.includes('longitude')) {
-    db.exec('ALTER TABLE utilisateurs ADD COLUMN longitude REAL');
-  }
-}
-
-// taches : position GPS optionnelle (remplie à la publication)
-{
-  const tcols = columnNames('taches');
-  if (!tcols.includes('latitude')) {
-    db.exec('ALTER TABLE taches ADD COLUMN latitude REAL');
-  }
-  if (!tcols.includes('longitude')) {
-    db.exec('ALTER TABLE taches ADD COLUMN longitude REAL');
-  }
-}
-db.exec('CREATE INDEX IF NOT EXISTS idx_taches_position ON taches(latitude, longitude)');
-
-// taches : reconstruire la table si l'ancien schéma (sans montant_bloque) est présent.
-// Nécessaire car la contrainte CHECK(statut) d'origine n'autorise pas 'a_valider'/'litige'.
-if (!columnNames('taches').includes('montant_bloque')) {
-  db.exec('PRAGMA foreign_keys = OFF');
-  db.exec(`
-    BEGIN;
-    CREATE TABLE taches_new (
-      id          INTEGER PRIMARY KEY AUTOINCREMENT,
-      client_id   INTEGER NOT NULL,
-      titre       TEXT NOT NULL,
-      categorie   TEXT NOT NULL,
-      description TEXT,
-      quartier    TEXT,
-      date_tache  TEXT,
-      heure       TEXT,
-      budget      INTEGER NOT NULL,
-      whatsapp    TEXT,
-      statut      TEXT NOT NULL DEFAULT 'en_attente'
-                  CHECK (statut IN ('en_attente','en_cours','a_valider','terminee','annulee','litige')),
-      montant_bloque   INTEGER NOT NULL DEFAULT 0,
-      statut_paiement  TEXT NOT NULL DEFAULT 'aucun'
-                  CHECK (statut_paiement IN ('aucun','bloque','libere','rembourse','litige')),
-      date_declaration_fin TEXT,
-      travailleur_id INTEGER,
-      latitude      REAL,
-      longitude     REAL,
-      FOREIGN KEY (client_id) REFERENCES utilisateurs(id) ON DELETE CASCADE,
-      FOREIGN KEY (travailleur_id) REFERENCES utilisateurs(id) ON DELETE SET NULL
-    );
-    INSERT INTO taches_new (id, client_id, titre, categorie, description, quartier, date_tache, heure, budget, whatsapp, statut)
-      SELECT id, client_id, titre, categorie, description, quartier, date_tache, heure, budget, whatsapp, statut FROM taches;
-    DROP TABLE taches;
-    ALTER TABLE taches_new RENAME TO taches;
-    COMMIT;
-  `);
-  db.exec('PRAGMA foreign_keys = ON');
-}
-
-// Backfill travailleur_id pour les tâches en cours issues d'une candidature acceptée.
-db.exec(`
-  UPDATE taches SET travailleur_id = (
-    SELECT travailleur_id FROM candidatures
-    WHERE tache_id = taches.id AND statut = 'acceptee' LIMIT 1
-  )
-  WHERE travailleur_id IS NULL AND EXISTS (
-    SELECT 1 FROM candidatures WHERE tache_id = taches.id AND statut = 'acceptee'
-  );
-`);
 
 // --- Données de départ : compétences proposées aux travailleurs ---
 const COMPETENCES = [
   'Ménage', 'Plomberie', 'Électricité', 'Jardinage', 'Maçonnerie',
   'Livraison', 'Informatique', 'Couture', 'Mécanique', 'Baby-sitting',
 ];
-const insertComp = db.prepare('INSERT OR IGNORE INTO competences (nom) VALUES (?)');
-for (const nom of COMPETENCES) insertComp.run(nom);
 
 // --- Compte administrateur ---
 // Hors production : mot de passe de démonstration documenté (admin123).
 // En production : mot de passe aléatoire généré une seule fois, affiché dans
 // les logs au premier démarrage (jamais stocké ni rejoué ensuite).
-const adminExiste = db.prepare("SELECT id FROM utilisateurs WHERE role = 'admin' LIMIT 1").get();
-if (!adminExiste) {
+async function ensureAdmin() {
+  const adminExiste = await db.prepare("SELECT id FROM utilisateurs WHERE role = 'admin' LIMIT 1").get();
+  if (adminExiste) return;
   const motDePasse =
     process.env.NODE_ENV === 'production' ? crypto.randomBytes(8).toString('hex') : 'admin123';
   const hash = bcrypt.hashSync(motDePasse, 10);
-  db.prepare(
+  await db.prepare(
     `INSERT INTO utilisateurs (nom, prenom, telephone, ville, quartier, mot_de_passe, role)
      VALUES (?, ?, ?, ?, ?, ?, ?)`
   ).run('JobDuJour', 'Admin', '699000000', 'Yaoundé', 'Centre', hash, 'admin');
@@ -357,15 +335,15 @@ const insertRechargeTx = db.prepare(
   "INSERT INTO transactions (utilisateur_id, type, montant, reference) VALUES (?, 'recharge', ?, ?)"
 );
 const creditSolde = db.prepare('UPDATE utilisateurs SET solde = solde + ? WHERE id = ?');
-function rechargerCompteDemo(userId, telephone, montant, reference) {
-  insertPaiementSimule.run(userId, montant, telephone, reference, `SIM-${reference}`);
-  insertRechargeTx.run(userId, montant, reference);
-  creditSolde.run(montant, userId);
+async function rechargerCompteDemo(userId, telephone, montant, reference) {
+  await insertPaiementSimule.run(userId, montant, telephone, reference, `SIM-${reference}`);
+  await insertRechargeTx.run(userId, montant, reference);
+  await creditSolde.run(montant, userId);
 }
 
 // --- Publications fictives de démonstration (insérées une seule fois, si aucune tâche) ---
-function seedDemoData() {
-  const existing = db.prepare('SELECT COUNT(*) AS n FROM taches').get().n;
+async function seedDemoData() {
+  const existing = (await db.prepare('SELECT COUNT(*) AS n FROM taches').get()).n;
   if (existing > 0) return;
 
   const hash = bcrypt.hashSync('pass123', 10);
@@ -382,9 +360,11 @@ function seedDemoData() {
     ['Fouda', 'Jean', '670000012', 'Yaoundé', 'Mokolo'],
     ['Boutique Mama', '', '670000013', 'Yaoundé', 'Nlongkak'],
   ];
-  const clientIds = clients.map((c) =>
-    insertUser.run(c[0], c[1], c[2], c[3], c[4], hash, 'client', 0).lastInsertRowid
-  );
+  const clientIds = [];
+  for (const c of clients) {
+    const r = await insertUser.run(c[0], c[1], c[2], c[3], c[4], hash, 'client', 0);
+    clientIds.push(r.lastInsertRowid);
+  }
 
   // Travailleurs de démonstration + compétences
   const workers = [
@@ -396,14 +376,16 @@ function seedDemoData() {
   const linkComp = db.prepare(
     'INSERT OR IGNORE INTO travailleur_competences (travailleur_id, competence_id) VALUES (?, ?)'
   );
-  const workerIds = workers.map((w) => {
-    const id = insertUser.run(w[0], w[1], w[2], w[3], w[4], hash, 'travailleur', 0).lastInsertRowid;
+  const workerIds = [];
+  for (const w of workers) {
+    const r = await insertUser.run(w[0], w[1], w[2], w[3], w[4], hash, 'travailleur', 0);
+    const id = r.lastInsertRowid;
     for (const nom of w[5]) {
-      const comp = findComp.get(nom);
-      if (comp) linkComp.run(id, comp.id);
+      const comp = await findComp.get(nom);
+      if (comp) await linkComp.run(id, comp.id);
     }
-    return id;
-  });
+    workerIds.push(id);
+  }
 
   // Dates relatives (toujours "aujourd'hui" ou à venir)
   const fmt = (d) => d.toISOString().split('T')[0];
@@ -441,30 +423,32 @@ function seedDemoData() {
       'De 18h à 23h, enfants de 4 et 7 ans. Repas fourni.', 'Nlongkak', plus(1), '18:00', 8000, '670000013'],
   ];
 
-  const tacheIds = taches.map((t) =>
-    insertTask.run(t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7], t[8], 'en_attente').lastInsertRowid
-  );
+  const tacheIds = [];
+  for (const t of taches) {
+    const r = await insertTask.run(t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7], t[8], 'en_attente');
+    tacheIds.push(r.lastInsertRowid);
+  }
 
   // Candidatures fictives
   const insertCand = db.prepare(
     "INSERT OR IGNORE INTO candidatures (tache_id, travailleur_id, statut) VALUES (?, ?, ?)"
   );
-  insertCand.run(tacheIds[0], workerIds[0], 'en_attente'); // Ménage
-  insertCand.run(tacheIds[5], workerIds[0], 'en_attente'); // Livraison
-  insertCand.run(tacheIds[1], workerIds[1], 'en_attente'); // Plomberie
-  insertCand.run(tacheIds[2], workerIds[1], 'en_attente'); // Électricité
-  insertCand.run(tacheIds[7], workerIds[2], 'en_attente'); // Couture
+  await insertCand.run(tacheIds[0], workerIds[0], 'en_attente'); // Ménage
+  await insertCand.run(tacheIds[5], workerIds[0], 'en_attente'); // Livraison
+  await insertCand.run(tacheIds[1], workerIds[1], 'en_attente'); // Plomberie
+  await insertCand.run(tacheIds[2], workerIds[1], 'en_attente'); // Électricité
+  await insertCand.run(tacheIds[7], workerIds[2], 'en_attente'); // Couture
 
   // Une tâche terminée avec travailleur accepté + avis (pour afficher une note moyenne)
-  insertCand.run(tacheIds[9], workerIds[2], 'acceptee'); // Baby-sitting
-  db.prepare("UPDATE taches SET statut = 'terminee', travailleur_id = ? WHERE id = ?").run(workerIds[2], tacheIds[9]);
-  db.prepare(
+  await insertCand.run(tacheIds[9], workerIds[2], 'acceptee'); // Baby-sitting
+  await db.prepare("UPDATE taches SET statut = 'terminee', travailleur_id = ? WHERE id = ?").run(workerIds[2], tacheIds[9]);
+  await db.prepare(
     'INSERT INTO avis (tache_id, client_id, travailleur_id, note, commentaire) VALUES (?, ?, ?, ?, ?)'
   ).run(tacheIds[9], clientIds[3], workerIds[2], 5, 'Très sérieuse, enfants ravis. À recommander !');
 
   // Une tâche en cours
-  insertCand.run(tacheIds[4], workerIds[1], 'acceptee'); // Maçonnerie
-  db.prepare("UPDATE taches SET statut = 'en_cours', travailleur_id = ? WHERE id = ?").run(workerIds[1], tacheIds[4]);
+  await insertCand.run(tacheIds[4], workerIds[1], 'acceptee'); // Maçonnerie
+  await db.prepare("UPDATE taches SET statut = 'en_cours', travailleur_id = ? WHERE id = ?").run(workerIds[1], tacheIds[4]);
 
   // --- Cohérence financière de la démo ---
   // Chaque client de démo recharge d'abord son portefeuille via Mobile Money
@@ -480,28 +464,28 @@ function seedDemoData() {
   const marquerBloque = db.prepare(
     "UPDATE taches SET montant_bloque = ?, statut_paiement = 'bloque' WHERE id = ?"
   );
-  clients.forEach((c, i) =>
-    rechargerCompteDemo(Number(clientIds[i]), c[2], config.soldeDepartDemo, `PAY-DEMO-${clientIds[i]}`)
-  );
+  for (const [i, c] of clients.entries()) {
+    await rechargerCompteDemo(Number(clientIds[i]), c[2], config.soldeDepartDemo, `PAY-DEMO-${clientIds[i]}`);
+  }
   for (let i = 0; i < taches.length; i++) {
     const clientId = taches[i][0];
     const budget = taches[i][7];
     const tacheId = Number(tacheIds[i]);
-    debitSolde.run(budget, clientId);
-    insertTx.run(clientId, tacheId, 'blocage', budget, `TACHE-${tacheId}`);
-    marquerBloque.run(budget, tacheId);
+    await debitSolde.run(budget, clientId);
+    await insertTx.run(clientId, tacheId, 'blocage', budget, `TACHE-${tacheId}`);
+    await marquerBloque.run(budget, tacheId);
   }
   const budgetTerminee = taches[9][7];
   const commission = Math.floor((budgetTerminee * config.commissionPct) / 100);
   const net = budgetTerminee - commission;
-  const adminId = db.prepare("SELECT id FROM utilisateurs WHERE role = 'admin' LIMIT 1").get()?.id;
-  creditSolde.run(net, workerIds[2]);
-  insertTx.run(workerIds[2], Number(tacheIds[9]), 'liberation', net, `TACHE-${tacheIds[9]}`);
+  const adminId = (await db.prepare("SELECT id FROM utilisateurs WHERE role = 'admin' LIMIT 1").get())?.id;
+  await creditSolde.run(net, workerIds[2]);
+  await insertTx.run(workerIds[2], Number(tacheIds[9]), 'liberation', net, `TACHE-${tacheIds[9]}`);
   if (adminId) {
-    creditSolde.run(commission, adminId);
-    insertTx.run(adminId, Number(tacheIds[9]), 'commission', commission, `TACHE-${tacheIds[9]}`);
+    await creditSolde.run(commission, adminId);
+    await insertTx.run(adminId, Number(tacheIds[9]), 'commission', commission, `TACHE-${tacheIds[9]}`);
   }
-  db.prepare(
+  await db.prepare(
     "UPDATE taches SET statut_paiement = 'libere', montant_bloque = 0 WHERE id = ?"
   ).run(Number(tacheIds[9]));
 }
@@ -510,21 +494,16 @@ function seedDemoData() {
 // Ces tâches portaient statut_paiement='aucun' : impossible de les déclarer
 // terminées, validées ou annulées. La correction est limitée aux clients de
 // démonstration (jamais les tâches réelles d'anciennes bases) et idempotente.
-function migrerTachesDemo() {
+async function migrerTachesDemo() {
   const demoPhones = ['670000010', '670000011', '670000012', '670000013'];
   const placeholders = demoPhones.map(() => '?').join(',');
   const aBlocage = db.prepare("SELECT 1 FROM transactions WHERE tache_id = ? AND type = 'blocage'");
-  const insertTx = db.prepare(
-    'INSERT INTO transactions (utilisateur_id, tache_id, type, montant, reference) VALUES (?, ?, ?, ?, ?)'
-  );
-  const debitSolde = db.prepare('UPDATE utilisateurs SET solde = solde - ? WHERE id = ?');
-  const creditSolde = db.prepare('UPDATE utilisateurs SET solde = solde + ? WHERE id = ?');
   const qTel = db.prepare('SELECT telephone FROM utilisateurs WHERE id = ?');
-  const adminId = db.prepare("SELECT id FROM utilisateurs WHERE role = 'admin' LIMIT 1").get()?.id;
+  const adminId = (await db.prepare("SELECT id FROM utilisateurs WHERE role = 'admin' LIMIT 1").get())?.id;
 
   // 1) Les anciennes lignes 'SOLDE_DEMO' (solde offert hors pipeline) deviennent
   //    des recharges adossées à un paiement confirmé de la file `paiements`.
-  const lignesSoldeDemo = db
+  const lignesSoldeDemo = await db
     .prepare(
       "SELECT utilisateur_id, SUM(montant) AS total FROM transactions WHERE reference = 'SOLDE_DEMO' GROUP BY utilisateur_id"
     )
@@ -534,17 +513,17 @@ function migrerTachesDemo() {
   );
   for (const row of lignesSoldeDemo) {
     const ref = `PAY-DEMO-${row.utilisateur_id}`;
-    insertPaiementSimule.run(
+    await insertPaiementSimule.run(
       row.utilisateur_id,
       row.total,
-      qTel.get(row.utilisateur_id)?.telephone || null,
+      (await qTel.get(row.utilisateur_id))?.telephone || null,
       ref,
       `SIM-${ref}`
     );
-    setReferenceTx.run(ref, row.utilisateur_id);
+    await setReferenceTx.run(ref, row.utilisateur_id);
   }
 
-  const anciennes = db
+  const anciennes = await db
     .prepare(
       `SELECT t.* FROM taches t
        JOIN utilisateurs u ON u.id = t.client_id
@@ -557,48 +536,54 @@ function migrerTachesDemo() {
   //    Money simulée (jamais de débit à découvert).
   const besoin = new Map();
   for (const t of anciennes) {
-    if (aBlocage.get(t.id)) continue;
+    if (await aBlocage.get(t.id)) continue;
     besoin.set(t.client_id, (besoin.get(t.client_id) || 0) + t.budget);
   }
   const qSolde = db.prepare('SELECT solde FROM utilisateurs WHERE id = ?');
   for (const [clientId, total] of besoin) {
-    const manque = total - (qSolde.get(clientId)?.solde ?? 0);
+    const manque = total - ((await qSolde.get(clientId))?.solde ?? 0);
     if (manque > 0) {
-      rechargerCompteDemo(
+      await rechargerCompteDemo(
         clientId,
-        qTel.get(clientId)?.telephone || null,
+        (await qTel.get(clientId))?.telephone || null,
         manque,
         `PAY-DEMO-TOP-${clientId}`
       );
     }
   }
   if (!anciennes.length) return;
-  tx(() => {
+  await tx(async () => {
+    // Statements préparés DANS la transaction (routés via AsyncLocalStorage).
+    const debitSolde = db.prepare('UPDATE utilisateurs SET solde = solde - ? WHERE id = ?');
+    const creditSolde = db.prepare('UPDATE utilisateurs SET solde = solde + ? WHERE id = ?');
+    const insertTxTx = db.prepare(
+      'INSERT INTO transactions (utilisateur_id, tache_id, type, montant, reference) VALUES (?, ?, ?, ?, ?)'
+    );
     for (const t of anciennes) {
-      if (aBlocage.get(t.id)) continue; // déjà corrigée
+      if (await aBlocage.get(t.id)) continue; // déjà corrigée
       if (t.statut === 'terminee' && t.travailleur_id) {
         const commission = Math.floor((t.budget * config.commissionPct) / 100);
         const net = t.budget - commission;
-        debitSolde.run(t.budget, t.client_id);
-        insertTx.run(t.client_id, t.id, 'blocage', t.budget, `TACHE-${t.id}`);
-        creditSolde.run(net, t.travailleur_id);
-        insertTx.run(t.travailleur_id, t.id, 'liberation', net, `TACHE-${t.id}`);
+        await debitSolde.run(t.budget, t.client_id);
+        await insertTxTx.run(t.client_id, t.id, 'blocage', t.budget, `TACHE-${t.id}`);
+        await creditSolde.run(net, t.travailleur_id);
+        await insertTxTx.run(t.travailleur_id, t.id, 'liberation', net, `TACHE-${t.id}`);
         if (adminId) {
-          creditSolde.run(commission, adminId);
-          insertTx.run(adminId, t.id, 'commission', commission, `TACHE-${t.id}`);
+          await creditSolde.run(commission, adminId);
+          await insertTxTx.run(adminId, t.id, 'commission', commission, `TACHE-${t.id}`);
         }
-        db.prepare(
+        await db.prepare(
           "UPDATE taches SET statut_paiement = 'libere', montant_bloque = 0 WHERE id = ?"
         ).run(t.id);
       } else if (['en_attente', 'en_cours', 'a_valider'].includes(t.statut)) {
-        debitSolde.run(t.budget, t.client_id);
-        insertTx.run(t.client_id, t.id, 'blocage', t.budget, `TACHE-${t.id}`);
-        db.prepare(
+        await debitSolde.run(t.budget, t.client_id);
+        await insertTxTx.run(t.client_id, t.id, 'blocage', t.budget, `TACHE-${t.id}`);
+        await db.prepare(
           "UPDATE taches SET montant_bloque = ?, statut_paiement = 'bloque' WHERE id = ?"
         ).run(t.budget, t.id);
       } else {
         // annulee / litige ancien : soldée sans mouvement de fonds.
-        db.prepare(
+        await db.prepare(
           "UPDATE taches SET statut_paiement = 'rembourse', montant_bloque = 0 WHERE id = ?"
         ).run(t.id);
       }
@@ -606,20 +591,128 @@ function migrerTachesDemo() {
   });
 }
 
-// --- Environnement ---
-// Comptes et annonces de démonstration (mots de passe faibles connus, recharges
-// simulées) : uniquement en développement. En production la base démarre vide,
-// seul le compte administrateur (mot de passe aléatoire) est créé.
-if (process.env.NODE_ENV !== 'production') {
-  seedDemoData();
-  migrerTachesDemo();
+// --- Initialisation (idempotente) : schéma + migrations + seeds ---
+let initPromise = null;
+export function initDb() {
+  if (!initPromise) {
+    initPromise = (async () => {
+      await db.exec(SCHEMA);
+      await db.exec('PRAGMA journal_mode = WAL;');
+      await db.exec('PRAGMA foreign_keys = ON;');
 
-  // --- Comptes de démo : considérés comme ayant un WhatsApp vérifié ---
-  db.exec(`
-    UPDATE utilisateurs SET whatsapp = telephone, whatsapp_verifie = 1
-    WHERE whatsapp_verifie = 0
-      AND telephone IN ('670000010','670000011','670000012','670000013','670000020','670000021','670000022')
-  `);
+      // utilisateurs.solde
+      if (!(await columnNames('utilisateurs')).includes('solde')) {
+        await db.exec('ALTER TABLE utilisateurs ADD COLUMN solde INTEGER NOT NULL DEFAULT 0');
+      }
+
+      // utilisateurs.whatsapp / whatsapp_verifie / notifications_opt_in / GPS
+      {
+        const ucols = await columnNames('utilisateurs');
+        if (!ucols.includes('whatsapp')) {
+          await db.exec('ALTER TABLE utilisateurs ADD COLUMN whatsapp TEXT');
+        }
+        if (!ucols.includes('whatsapp_verifie')) {
+          await db.exec('ALTER TABLE utilisateurs ADD COLUMN whatsapp_verifie INTEGER NOT NULL DEFAULT 0');
+        }
+        if (!ucols.includes('notifications_opt_in')) {
+          await db.exec('ALTER TABLE utilisateurs ADD COLUMN notifications_opt_in INTEGER NOT NULL DEFAULT 1');
+        }
+        if (!ucols.includes('latitude')) {
+          await db.exec('ALTER TABLE utilisateurs ADD COLUMN latitude REAL');
+        }
+        if (!ucols.includes('longitude')) {
+          await db.exec('ALTER TABLE utilisateurs ADD COLUMN longitude REAL');
+        }
+      }
+
+      // taches : position GPS optionnelle (remplie à la publication)
+      {
+        const tcols = await columnNames('taches');
+        if (!tcols.includes('latitude')) {
+          await db.exec('ALTER TABLE taches ADD COLUMN latitude REAL');
+        }
+        if (!tcols.includes('longitude')) {
+          await db.exec('ALTER TABLE taches ADD COLUMN longitude REAL');
+        }
+      }
+      await db.exec('CREATE INDEX IF NOT EXISTS idx_taches_position ON taches(latitude, longitude)');
+
+      // taches : reconstruire la table si l'ancien schéma (sans montant_bloque) est présent.
+      // Nécessaire car la contrainte CHECK(statut) d'origine n'autorise pas 'a_valider'/'litige'.
+      if (!(await columnNames('taches')).includes('montant_bloque')) {
+        await db.exec('PRAGMA foreign_keys = OFF');
+        await db.exec(`
+          CREATE TABLE taches_new (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            client_id   INTEGER NOT NULL,
+            titre       TEXT NOT NULL,
+            categorie   TEXT NOT NULL,
+            description TEXT,
+            quartier    TEXT,
+            date_tache  TEXT,
+            heure       TEXT,
+            budget      INTEGER NOT NULL,
+            whatsapp    TEXT,
+            statut      TEXT NOT NULL DEFAULT 'en_attente'
+                        CHECK (statut IN ('en_attente','en_cours','a_valider','terminee','annulee','litige')),
+            montant_bloque   INTEGER NOT NULL DEFAULT 0,
+            statut_paiement  TEXT NOT NULL DEFAULT 'aucun'
+                        CHECK (statut_paiement IN ('aucun','bloque','libere','rembourse','litige')),
+            date_declaration_fin TEXT,
+            travailleur_id INTEGER,
+            latitude      REAL,
+            longitude     REAL,
+            FOREIGN KEY (client_id) REFERENCES utilisateurs(id) ON DELETE CASCADE,
+            FOREIGN KEY (travailleur_id) REFERENCES utilisateurs(id) ON DELETE SET NULL
+          )
+        `);
+        await db.exec(`
+          INSERT INTO taches_new (id, client_id, titre, categorie, description, quartier, date_tache, heure, budget, whatsapp, statut)
+            SELECT id, client_id, titre, categorie, description, quartier, date_tache, heure, budget, whatsapp, statut FROM taches
+        `);
+        await db.exec('DROP TABLE taches');
+        await db.exec('ALTER TABLE taches_new RENAME TO taches');
+        await db.exec('PRAGMA foreign_keys = ON');
+      }
+
+      // Backfill travailleur_id pour les tâches en cours issues d'une candidature acceptée.
+      await db.exec(`
+        UPDATE taches SET travailleur_id = (
+          SELECT travailleur_id FROM candidatures
+          WHERE tache_id = taches.id AND statut = 'acceptee' LIMIT 1
+        )
+        WHERE travailleur_id IS NULL AND EXISTS (
+          SELECT 1 FROM candidatures WHERE tache_id = taches.id AND statut = 'acceptee'
+        )
+      `);
+
+      // Compétences de départ
+      const insertComp = db.prepare('INSERT OR IGNORE INTO competences (nom) VALUES (?)');
+      for (const nom of COMPETENCES) await insertComp.run(nom);
+
+      await ensureAdmin();
+
+      // --- Environnement ---
+      // Comptes et annonces de démonstration (mots de passe faibles connus, recharges
+      // simulées) : uniquement en développement. En production la base démarre vide,
+      // seul le compte administrateur (mot de passe aléatoire) est créé.
+      if (process.env.NODE_ENV !== 'production') {
+        await seedDemoData();
+        await migrerTachesDemo();
+
+        // --- Comptes de démo : considérés comme ayant un WhatsApp vérifié ---
+        await db.exec(`
+          UPDATE utilisateurs SET whatsapp = telephone, whatsapp_verifie = 1
+          WHERE whatsapp_verifie = 0
+            AND telephone IN ('670000010','670000011','670000012','670000013','670000020','670000021','670000022')
+        `);
+      }
+    })().catch((err) => {
+      initPromise = null;
+      throw err;
+    });
+  }
+  return initPromise;
 }
 
 export default db;

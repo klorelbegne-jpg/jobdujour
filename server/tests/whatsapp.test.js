@@ -11,10 +11,13 @@ const TMP = path.join(tmpdir(), `jdj-wa-${randomUUID()}.sqlite`);
 process.env.DB_PATH = TMP;
 process.env.OTP_RENVOI_SECONDES = '0';
 process.env.OTP_MAX_PAR_HEURE = '3';
+process.env.NODE_ENV = '';
 
-const { default: db } = await import('../database.js');
+const { default: db, initDb } = await import('../database.js');
 const wa = await import('../services/whatsapp.js');
 const bcrypt = (await import('bcryptjs')).default;
+
+await initDb();
 
 after(() => {
   for (const suffix of ['', '-wal', '-shm']) {
@@ -46,8 +49,8 @@ test('quota : max 3 codes / heure par numéro (puis TROP_DE_ENVOIS)', async () =
   );
 });
 
-test('verifierCode : bon code, mauvais code, essaismax', () => {
-  const user = db
+test('verifierCode : bon code, mauvais code, essaismax', async () => {
+  const user = await db
     .prepare(
       `INSERT INTO utilisateurs (nom, prenom, telephone, mot_de_passe, role)
        VALUES ('Test', 'Wa', '655000002', 'x', 'client')`
@@ -57,21 +60,21 @@ test('verifierCode : bon code, mauvais code, essaismax', () => {
   const numero = '+237655000002';
   const hash = bcrypt.hashSync('123456', 10);
   const expire = new Date(Date.now() + 10 * 60 * 1000).toISOString().slice(0, 19);
-  db.prepare(
+  await db.prepare(
     'INSERT INTO verifications_whatsapp (utilisateur_id, numero, code_hash, expire_le) VALUES (?, ?, ?, ?)'
   ).run(userId, numero, hash, expire);
 
   // Mauvais code -> CODE_INVALIDE, compteur d'essais incrémenté.
-  assert.throws(() => wa.verifierCode(numero, '000000', { userId }), (e) => e.code === 'CODE_INVALIDE');
-  const essais = db
+  await assert.rejects(() => wa.verifierCode(numero, '000000', { userId }), (e) => e.code === 'CODE_INVALIDE');
+  const essais = (await db
     .prepare('SELECT essais FROM verifications_whatsapp WHERE numero = ? ORDER BY id DESC LIMIT 1')
-    .get(numero).essais;
+    .get(numero)).essais;
   assert.equal(essais, 1);
 
   // Bon code -> vérifié + numéro rattaché au compte.
-  const res = wa.verifierCode(numero, '123456', { userId });
+  const res = await wa.verifierCode(numero, '123456', { userId });
   assert.equal(res.ok, true);
-  const u = db.prepare('SELECT whatsapp, whatsapp_verifie FROM utilisateurs WHERE id = ?').get(userId);
+  const u = await db.prepare('SELECT whatsapp, whatsapp_verifie FROM utilisateurs WHERE id = ?').get(userId);
   assert.equal(u.whatsapp, numero);
   assert.equal(u.whatsapp_verifie, 1);
 });

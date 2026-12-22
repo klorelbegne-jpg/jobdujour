@@ -20,11 +20,28 @@ update_vercel() {
     env_id=$(curl -s -m 20 -H "Authorization: Bearer $token" \
       "https://api.vercel.com/v9/projects/$proj/env?teamId=$team" | \
       python3 -c "import json,sys;d=json.load(sys.stdin);print(next((e['id'] for e in d.get('envs',[]) if e['key']=='VITE_API_URL' and 'production' in e.get('target',[])),''))" 2>/dev/null)
-    [ -n "$env_id" ] && curl -s -m 20 -X DELETE -H "Authorization: Bearer $token" \
-      "https://api.vercel.com/v9/projects/$proj/env/$env_id?teamId=$team" > /dev/null
-    curl -s -m 20 -X POST -H "Authorization: Bearer $token" -H "Content-Type: application/json" \
-      -d "{\"key\":\"VITE_API_URL\",\"value\":\"$url\",\"target\":[\"production\"],\"type\":\"encrypted\"}" \
-      "https://api.vercel.com/v10/projects/$proj/env?teamId=$team" > /dev/null
+    if [ -n "$env_id" ]; then
+      # PATCH : met à jour la valeur existante (atomique, pas de suppression).
+      curl -s -m 20 -X PATCH -H "Authorization: Bearer $token" -H "Content-Type: application/json" \
+        -d "{\"value\":\"$url\"}" \
+        "https://api.vercel.com/v9/projects/$proj/env/$env_id?teamId=$team" > /dev/null
+    else
+      curl -s -m 20 -X POST -H "Authorization: Bearer $token" -H "Content-Type: application/json" \
+        -d "{\"key\":\"VITE_API_URL\",\"value\":\"$url\",\"target\":[\"production\"],\"type\":\"encrypted\"}" \
+        "https://api.vercel.com/v10/projects/$proj/env?teamId=$team" > /dev/null
+    fi
+    # Vérifie que la valeur stockée est bien la bonne (endpoint unitaire + decrypt).
+    sleep 2
+    NEW_ID=$(curl -s -m 20 -H "Authorization: Bearer $token" \
+      "https://api.vercel.com/v9/projects/$proj/env?teamId=$team" | \
+      python3 -c "import json,sys;d=json.load(sys.stdin);print(next((e['id'] for e in d.get('envs',[]) if e['key']=='VITE_API_URL' and 'production' in e.get('target',[])),''))" 2>/dev/null)
+    STORED=$(curl -s -m 20 -H "Authorization: Bearer $token" \
+      "https://api.vercel.com/v9/projects/$proj/env/$NEW_ID?teamId=$team&decrypt=true" | \
+      python3 -c "import json,sys;print(json.load(sys.stdin).get('value',''))" 2>/dev/null)
+    if [ "$STORED" != "$url" ]; then
+      echo "ATTENTION: VITE_API_URL stockée='$STORED' au lieu de '$url'" >> /tmp/cf-tunnel.log
+      return 1
+    fi
   else
     # Repli : CLI interactif
     "$VERCEL_BIN" env rm VITE_API_URL production -y 2>/dev/null || true

@@ -7,7 +7,7 @@ const router = Router();
 router.use(auth, requireRole('client', 'travailleur'));
 
 // PUT /api/position — { latitude, longitude } (null pour effacer)
-router.put('/', (req, res) => {
+router.put('/', async (req, res) => {
   const { latitude, longitude } = req.body || {};
   const effacer = latitude === null && longitude === null;
   let lat = null;
@@ -19,7 +19,7 @@ router.put('/', (req, res) => {
       return res.status(400).json({ error: 'Position invalide (latitude/longitude requises).' });
     }
   }
-  db.prepare('UPDATE utilisateurs SET latitude = ?, longitude = ? WHERE id = ?').run(lat, lon, req.user.id);
+  await db.prepare('UPDATE utilisateurs SET latitude = ?, longitude = ? WHERE id = ?').run(lat, lon, req.user.id);
   res.json({ ok: true, latitude: lat, longitude: lon });
 });
 

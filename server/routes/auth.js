@@ -50,7 +50,7 @@ const MOT_DE_PASSE_MIN = 6;
 const MOT_DE_PASSE_MAX = 72; // limite bcrypt
 
 // POST /api/auth/register
-router.post('/register', limiter, (req, res) => {
+router.post('/register', limiter, async (req, res) => {
   const nom = cleanStr(req.body?.nom, 50);
   const prenom = cleanStr(req.body?.prenom, 50);
   const telephone = normaliserTelephone(req.body?.telephone);
@@ -77,13 +77,13 @@ router.post('/register', limiter, (req, res) => {
   if (!['client', 'travailleur'].includes(role)) {
     return res.status(400).json({ error: 'Rôle invalide' });
   }
-  const exists = db.prepare('SELECT id FROM utilisateurs WHERE telephone = ?').get(telephone);
+  const exists = await db.prepare('SELECT id FROM utilisateurs WHERE telephone = ?').get(telephone);
   if (exists) {
     return res.status(409).json({ error: 'Ce numéro de téléphone est déjà utilisé' });
   }
 
   const hash = bcrypt.hashSync(mot_de_passe, 10);
-  const info = db
+  const info = await db
     .prepare(
       `INSERT INTO utilisateurs (nom, prenom, telephone, ville, quartier, mot_de_passe, role)
        VALUES (?, ?, ?, ?, ?, ?, ?)`
@@ -95,18 +95,18 @@ router.post('/register', limiter, (req, res) => {
     const findComp = db.prepare('SELECT id FROM competences WHERE nom = ?');
     const link = db.prepare('INSERT OR IGNORE INTO travailleur_competences (travailleur_id, competence_id) VALUES (?, ?)');
     for (const nomComp of competences) {
-      const comp = findComp.get(nomComp.slice(0, 60));
-      if (comp) link.run(userId, comp.id);
+      const comp = await findComp.get(nomComp.slice(0, 60));
+      if (comp) await link.run(userId, comp.id);
     }
   }
 
-  const row = db.prepare('SELECT * FROM utilisateurs WHERE id = ?').get(userId);
+  const row = await db.prepare('SELECT * FROM utilisateurs WHERE id = ?').get(userId);
   const token = jwt.sign({ id: row.id, role: row.role }, JWT_SECRET, { expiresIn: '7d' });
   res.status(201).json({ token, user: publicUser(row) });
 });
 
 // POST /api/auth/login
-router.post('/login', limiter, (req, res) => {
+router.post('/login', limiter, async (req, res) => {
   const telephone = normaliserTelephone(req.body?.telephone);
   const brut = typeof req.body?.telephone === 'string' ? req.body.telephone.trim() : '';
   const mot_de_passe = typeof req.body?.mot_de_passe === 'string' ? req.body.mot_de_passe : '';
@@ -114,9 +114,9 @@ router.post('/login', limiter, (req, res) => {
     return res.status(400).json({ error: 'Téléphone et mot de passe requis' });
   }
   // D'abord la forme canonique, sinon la saisie brute (anciens comptes au format exotique).
-  let row = db.prepare('SELECT * FROM utilisateurs WHERE telephone = ?').get(telephone);
+  let row = await db.prepare('SELECT * FROM utilisateurs WHERE telephone = ?').get(telephone);
   if (!row && brut && brut !== telephone) {
-    row = db.prepare('SELECT * FROM utilisateurs WHERE telephone = ?').get(brut);
+    row = await db.prepare('SELECT * FROM utilisateurs WHERE telephone = ?').get(brut);
   }
   if (!row || !bcrypt.compareSync(mot_de_passe, row.mot_de_passe)) {
     return res.status(401).json({ error: 'Téléphone ou mot de passe incorrect' });
@@ -129,8 +129,8 @@ router.post('/login', limiter, (req, res) => {
 });
 
 // GET /api/auth/me
-router.get('/me', auth, (req, res) => {
-  const row = db.prepare('SELECT * FROM utilisateurs WHERE id = ?').get(req.user.id);
+router.get('/me', auth, async (req, res) => {
+  const row = await db.prepare('SELECT * FROM utilisateurs WHERE id = ?').get(req.user.id);
   if (!row) return res.status(404).json({ error: 'Utilisateur introuvable' });
   res.json(publicUser(row));
 });
