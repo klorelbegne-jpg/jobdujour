@@ -2,6 +2,7 @@ import { Router } from 'express';
 import db from '../database.js';
 import { auth, requireRole } from '../middleware.js';
 import { cleanStr } from '../utils.js';
+import { audit } from '../services/audit.js';
 
 const router = Router();
 router.use(auth);
@@ -65,6 +66,7 @@ adminRouter.post('/:id/valider', async (req, res) => {
     )
     .run(id);
   if (!info.changes) return res.status(404).json({ error: 'Demande introuvable ou déjà traitée' });
+  await audit(req.user.id, 'verification_valider', `user:${id}`);
   res.json({ ok: true });
 });
 
@@ -75,6 +77,7 @@ adminRouter.post('/:id/rejeter', async (req, res) => {
     .prepare('UPDATE utilisateurs SET justificatif = NULL WHERE id = ? AND is_verified = 0')
     .run(id);
   if (!info.changes) return res.status(404).json({ error: 'Demande introuvable' });
+  await audit(req.user.id, 'verification_rejeter', `user:${id}`);
   res.json({ ok: true });
 });
 

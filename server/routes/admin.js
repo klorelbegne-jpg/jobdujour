@@ -3,6 +3,7 @@ import db, { tx } from '../database.js';
 import { auth, requireRole } from '../middleware.js';
 import { handleAsync } from '../http.js';
 import * as escrow from '../services/escrow.js';
+import { audit } from '../services/audit.js';
 
 const router = Router();
 router.use(auth, requireRole('admin'));
@@ -70,8 +71,11 @@ router.get('/litiges', async (req, res) => {
 });
 
 // POST /api/admin/litiges/:id/trancher — { decision: 'rembourser' | 'liberer' | 'partager' }
-router.post('/litiges/:id/trancher', (req, res) =>
-  handleAsync(res, () => escrow.trancherLitige({ litigeId: req.params.id, decision: req.body.decision }))
+router.post('/litiges/:id/trancher', async (req, res) =>
+  handleAsync(res, async () => {
+    await escrow.trancherLitige({ litigeId: req.params.id, decision: req.body.decision });
+    await audit(req.user.id, 'litige_trancher', `litige:${req.params.id}`, req.body.decision);
+  })
 );
 
 // GET /api/admin/utilisateurs
@@ -117,6 +121,7 @@ router.delete('/taches/:id', async (req, res) => {
   } else {
     await db.prepare('DELETE FROM taches WHERE id = ?').run(tache.id);
   }
+  await audit(req.user.id, 'tache_supprimer', `tache:${tache.id}`, tache.titre);
   res.json({ message: 'Tâche supprimée' });
 });
 
@@ -127,6 +132,7 @@ router.put('/utilisateurs/:id/suspendre', async (req, res) => {
     .prepare("UPDATE utilisateurs SET suspendu = ? WHERE id = ? AND role != 'admin'")
     .run(suspendu ? 1 : 0, req.params.id);
   if (!info.changes) return res.status(404).json({ error: 'Utilisateur introuvable ou protégé' });
+  await audit(req.user.id, suspendu ? 'utilisateur_suspendre' : 'utilisateur_reactiver', `user:${req.params.id}`);
   res.json({ message: suspendu ? 'Utilisateur suspendu' : 'Utilisateur réactivé' });
 });
 

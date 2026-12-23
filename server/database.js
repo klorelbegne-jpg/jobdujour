@@ -297,6 +297,16 @@ CREATE TABLE IF NOT EXISTS notifications (
   FOREIGN KEY (utilisateur_id) REFERENCES utilisateurs(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS audit_log (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  admin_id    INTEGER NOT NULL,
+  action      TEXT NOT NULL,
+  cible       TEXT,
+  details     TEXT,
+  created_at  TEXT DEFAULT (datetime('now')),
+  FOREIGN KEY (admin_id) REFERENCES utilisateurs(id)
+);
+
 CREATE TABLE IF NOT EXISTS reviews (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   task_id     INTEGER NOT NULL,
@@ -398,7 +408,7 @@ async function seedDemoData() {
   const clients = [
     ['Kamga', 'Paul', '670000010', 'Yaoundé', 'Mvog-Mbi'],
     ['Atangana', 'Rose', '670000011', 'Yaoundé', 'Odza'],
-    ['Fouda', 'Jean', '670000012', 'Yaoundé', 'Mokolo'],
+    ['Fouda', 'Jean', '670000012', 'Yaoundé', 'Mvog-Ada'],
     ['Boutique Mama', '', '670000013', 'Yaoundé', 'Nlongkak'],
   ];
   const clientIds = [];
@@ -410,7 +420,7 @@ async function seedDemoData() {
   // Travailleurs de démonstration + compétences
   const workers = [
     ['Essomba', 'Marie', '670000020', 'Yaoundé', 'Odza', ['Ménage', 'Livraison']],
-    ['Mbarga', 'Luc', '670000021', 'Yaoundé', 'Mokolo', ['Plomberie', 'Électricité']],
+    ['Mbarga', 'Luc', '670000021', 'Yaoundé', 'Mvog-Ada', ['Plomberie', 'Électricité']],
     ['Ngo Bassong', 'Sarah', '670000022', 'Yaoundé', 'Biteng', ['Couture', 'Baby-sitting']],
   ];
   const findComp = db.prepare('SELECT id FROM competences WHERE nom = ?');
@@ -447,13 +457,13 @@ async function seedDemoData() {
     [clientIds[1], 'Réparer une fuite de robinet cuisine', 'Plomberie',
       'Fuite sous évier, joint à remplacer. Outils sur place.', 'Mvog-Mbi', plus(0), '14:00', 8000, '670000011'],
     [clientIds[2], 'Installer 2 luminaires au salon', 'Électricité',
-      'Pose de 2 plafonniers, raccordement au tableau. Échelle fournie.', 'Mokolo', plus(1), '10:00', 10000, '670000012'],
+      'Pose de 2 plafonniers, raccordement au tableau. Échelle fournie.', 'Mvog-Ada', plus(1), '10:00', 10000, '670000012'],
     [clientIds[3], 'Tonte pelouse et taille des haies', 'Jardinage',
       'Terrain 500 m², tonte + taille haies + désherbage. Outils fournis.', 'Nlongkak', plus(0), '08:00', 7000, '670000013'],
     [clientIds[0], 'Monter un muret de clôture 3 m', 'Maçonnerie',
       'Parpaings et ciment fournis. Main-d\'œuvre uniquement.', 'Biteng', plus(2), '07:00', 25000, '670000010'],
-    [clientIds[2], 'Livrer 15 colis dans Mokolo', 'Livraison',
-      'Colis légers, moto ou vélo nécessaire. Itinéraire fourni.', 'Mokolo', plus(0), '11:00', 5000, '670000012'],
+    [clientIds[2], 'Livrer 15 colis dans Mvog-Ada', 'Livraison',
+      'Colis légers, moto ou vélo nécessaire. Itinéraire fourni.', 'Mvog-Ada', plus(0), '11:00', 5000, '670000012'],
     [clientIds[1], 'Installer Windows + logiciels sur PC', 'Informatique',
       'Réinstallation système, pilotes et suite bureautique. PC sur place.', 'Odza', plus(1), '15:00', 12000, '670000011'],
     [clientIds[3], 'Ourlet de 5 pantalons', 'Couture',
@@ -691,6 +701,9 @@ export function initDb() {
           await db.exec('ALTER TABLE taches ADD COLUMN photos TEXT');
         }
       }
+      // Quartier « Mokolo » (un marché, pas un quartier) → remplacé par Mvog-Ada.
+      await db.exec("UPDATE utilisateurs SET quartier = 'Mvog-Ada' WHERE quartier = 'Mokolo'");
+      await db.exec("UPDATE taches SET quartier = 'Mvog-Ada' WHERE quartier = 'Mokolo'");
       await db.exec('CREATE INDEX IF NOT EXISTS idx_taches_position ON taches(latitude, longitude)');
 
       // taches : reconstruire la table si l'ancien schéma (sans montant_bloque) est présent.

@@ -5,7 +5,7 @@ import { api } from '../api';
 import { LOGO, SLOGAN } from '../brand';
 import { Button, Field, ErrorBanner, Icon } from '../components/ui';
 
-const QUARTIERS = ['Biteng', 'Odza', 'Mokolo', 'Mvog-Mbi', 'Nlongkak'];
+const QUARTIERS = ['Biteng', 'Odza', 'Mvog-Mbi', 'Mvog-Ada', 'Nlongkak', 'Bastos', 'Emana', 'Etoudi', 'Nkolbisson', 'Melen'];
 const MOTS_DE_PASSE_BLOQUES = new Set([
   '123456', '12345678', 'password', 'pass123', 'qwerty', 'azerty',
   '111111', '000000', 'motdepasse', 'abcdef', '123456789',

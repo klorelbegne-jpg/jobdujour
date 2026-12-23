@@ -16,7 +16,8 @@ router.get('/publiques', async (req, res) => {
   let sql = `
     SELECT t.id, t.titre, t.categorie, t.description, t.quartier, t.date_tache, t.heure, t.budget
     FROM taches t
-    WHERE t.statut = 'en_attente'`;
+    WHERE t.statut = 'en_attente'
+      AND (t.date_tache IS NULL OR t.date_tache >= date('now'))`;
   const params = [];
   if (categorie) { sql += ' AND t.categorie = ?'; params.push(categorie); }
   if (quartier) { sql += ' AND t.quartier = ?'; params.push(quartier); }
@@ -60,7 +61,8 @@ router.get('/', async (req, res) => {
     SELECT t.*, u.nom AS client_nom, u.prenom AS client_prenom
     FROM taches t
     JOIN utilisateurs u ON u.id = t.client_id
-    WHERE t.statut = 'en_attente'`;
+    WHERE t.statut = 'en_attente'
+      AND (t.date_tache IS NULL OR t.date_tache >= date('now'))`;
   const params = [];
   if (categorie) { sql += ' AND t.categorie = ?'; params.push(categorie); }
   if (quartier) { sql += ' AND t.quartier = ?'; params.push(quartier); }
@@ -264,6 +266,9 @@ router.post('/:id/postuler', requireRole('travailleur'), async (req, res) => {
   if (!tache) return res.status(404).json({ error: 'Tâche introuvable' });
   if (tache.statut !== 'en_attente') {
     return res.status(400).json({ error: "Cette tâche n'accepte plus de candidatures" });
+  }
+  if (tache.date_tache && tache.date_tache < new Date().toISOString().slice(0, 10)) {
+    return res.status(400).json({ error: 'Cette tâche est expirée et ne peut plus recevoir de candidature.' });
   }
   const exists = await db
     .prepare('SELECT id FROM candidatures WHERE tache_id = ? AND travailleur_id = ?')

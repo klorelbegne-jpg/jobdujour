@@ -10,7 +10,7 @@ const CATEGORIES = [
   'Ménage', 'Plomberie', 'Électricité', 'Jardinage', 'Maçonnerie',
   'Livraison', 'Informatique', 'Couture', 'Mécanique', 'Baby-sitting',
 ];
-const QUARTIERS = ['Biteng', 'Odza', 'Mokolo', 'Mvog-Mbi', 'Nlongkak'];
+const QUARTIERS = ['Biteng', 'Odza', 'Mvog-Mbi', 'Mvog-Ada', 'Nlongkak', 'Bastos', 'Emana', 'Etoudi', 'Nkolbisson', 'Melen'];
 
 export default function PostTask() {
   const navigate = useNavigate();
