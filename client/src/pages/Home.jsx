@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { api } from '../api';
 import { useOnline } from '../useOnline';
 import Icon from '../components/ui/Icon';
-import { Reveal, Spotlight, Tilt, CountUp, Marquee } from '../components/ui';
+import { Reveal, Spotlight, Tilt, Marquee } from '../components/ui';
 
 const STEPS = [
   {
@@ -259,7 +259,7 @@ export default function Home() {
                   <Icon name={s.icon} size={18} />
                 </div>
                 <div className="font-mono text-3xl font-extrabold text-brand-900 dark:text-brand-300">
-                  <CountUp value={s.k} />
+                  {s.k}
                 </div>
                 <div className="mt-1 text-xs font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500">
                   {s.l}

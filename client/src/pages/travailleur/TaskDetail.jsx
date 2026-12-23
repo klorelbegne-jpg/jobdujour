@@ -17,6 +17,57 @@ import {
 import PreuveUpload from '../../components/PreuveUpload';
 import PreuveGallery from '../../components/PreuveGallery';
 
+// Avis travailleur → client après mission terminée (table reviews).
+function AvisClient({ tacheId, clientNom }) {
+  const [note, setNote] = useState(0);
+  const [commentaire, setCommentaire] = useState('');
+  const [envoye, setEnvoye] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+
+  const envoyer = async () => {
+    if (!note) { setErr('Choisis une note de 1 à 5 étoiles.'); return; }
+    setBusy(true); setErr('');
+    try {
+      await api.post('/api/reviews', { tache_id: tacheId, rating: note, comment: commentaire });
+      setEnvoye(true);
+    } catch (e) {
+      setErr(e.message || 'Envoi impossible.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (envoye) {
+    return (
+      <div className="mt-3 flex items-center justify-center gap-2 rounded-xl bg-emerald-50 px-3 py-3 text-sm font-medium text-emerald-700">
+        <Icon name="check-circle" size={18} /> Merci — ton avis sur {clientNom || 'le client'} est enregistré.
+      </div>
+    );
+  }
+  return (
+    <div className="mt-3 rounded-xl border border-outline-variant bg-surface-container-lowest p-4">
+      <p className="mb-2 text-sm font-semibold text-on-surface">Note {clientNom || 'le client'}</p>
+      <div className="mb-2 flex gap-1">
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button key={n} type="button" onClick={() => setNote(n)} aria-label={`${n} étoile${n > 1 ? 's' : ''}`}>
+            <Icon name="star" size={26} className={n <= note ? 'text-amber-400' : 'text-slate-300'} filled={n <= note} />
+          </button>
+        ))}
+      </div>
+      <textarea
+        value={commentaire}
+        onChange={(e) => setCommentaire(e.target.value.slice(0, 500))}
+        placeholder="Commentaire (facultatif, 500 caractères max)"
+        rows={2}
+        className="input mb-2"
+      />
+      {err && <p className="mb-2 text-xs text-red-600">{err}</p>}
+      <Button size="sm" className="w-full" loading={busy} onClick={envoyer}>Envoyer mon avis</Button>
+    </div>
+  );
+}
+
 export default function TaskDetail() {
   const { id } = useParams();
   const { user } = useAuth();
@@ -210,10 +261,15 @@ export default function TaskDetail() {
             <div className="flex items-center gap-3 rounded-2xl border border-slate-200 dark:border-ink-700 bg-slate-50 dark:bg-ink-800 p-4">
               <Avatar name={`${tache.client_prenom} ${tache.client_nom}`} size="md" />
               <div>
-                <p className="font-semibold text-slate-900 dark:text-slate-100">
+                <p className="flex items-center gap-1.5 font-semibold text-slate-900 dark:text-slate-100">
                   {tache.client_prenom} {tache.client_nom}
+                  {tache.client_verified ? (
+                    <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 dark:bg-emerald-900/40 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                      <Icon name="check-circle" size={11} /> Vérifié
+                    </span>
+                  ) : null}
                 </p>
-                <p className="text-sm text-slate-500 dark:text-slate-400">Client vérifié</p>
+                <p className="text-sm text-slate-500 dark:text-slate-400">{tache.client_verified ? 'Client vérifié' : 'Client'}</p>
               </div>
             </div>
           </div>
@@ -325,7 +381,10 @@ export default function TaskDetail() {
           {tache.statut === 'en_cours' && !isRetenu && (
             <p className="text-center text-sm text-slate-500 dark:text-slate-400">Tâche en cours avec un autre travailleur.</p>
           )}
-          {tache.statut === 'terminee' && (
+          {tache.statut === 'terminee' && isRetenu && (
+            <AvisClient tacheId={tache.id} clientNom={`${tache.client_prenom || ''} ${tache.client_nom || ''}`.trim()} />
+          )}
+          {tache.statut === 'terminee' && !isRetenu && (
             <p className="flex items-center justify-center gap-1.5 text-center text-sm font-medium text-emerald-600">
               <Icon name="check-circle" size={18} /> Tâche terminée et payée.
             </p>

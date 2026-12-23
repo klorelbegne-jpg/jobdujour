@@ -127,8 +127,13 @@ export default function Profile() {
                 await refreshUser?.();
               }}
             />
-            <p className="mt-3 truncate text-xl font-extrabold">
+            <p className="mt-3 flex items-center gap-2 truncate text-xl font-extrabold">
               {profil.prenom} {profil.nom}
+              {profil.is_verified ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-300">
+                  <Icon name="check-circle" size={12} /> Vérifié
+                </span>
+              ) : null}
             </p>
               <p className="mt-0.5 flex items-center gap-1.5 text-sm text-slate-300">
                 <Icon name="star" size={14} className="fill-current text-orange-400" />

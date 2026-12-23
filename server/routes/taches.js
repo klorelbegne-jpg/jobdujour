@@ -248,6 +248,13 @@ router.get('/:id/candidatures', requireRole('client'), async (req, res) => {
      WHERE tc.travailleur_id = ?`
   );
   for (const r of rows) r.competences = (await compStmt.all(r.travailleur_id)).map((x) => x.nom);
+  // Masquer le téléphone tant que la candidature n'est pas acceptée — le contact
+  // passe par la messagerie interne ou le numéro WhatsApp de la tâche.
+  for (const r of rows) {
+    if (r.statut !== 'acceptee' && r.telephone) {
+      r.telephone = r.telephone.replace(/^(.{3}).*(.{2})$/, '$1••• ••• $2');
+    }
+  }
   res.json(rows);
 });
 
@@ -313,7 +320,9 @@ router.get('/:id', async (req, res) => {
   const tache = await db
     .prepare(
       `SELECT t.*, u.nom AS client_nom, u.prenom AS client_prenom, u.telephone AS client_tel,
-              wt.nom AS travailleur_nom, wt.prenom AS travailleur_prenom, wt.photo AS travailleur_photo
+              u.is_verified AS client_verified,
+              wt.nom AS travailleur_nom, wt.prenom AS travailleur_prenom, wt.photo AS travailleur_photo,
+              wt.is_verified AS travailleur_verified
        FROM taches t
        JOIN utilisateurs u ON u.id = t.client_id
        LEFT JOIN utilisateurs wt ON wt.id = t.travailleur_id

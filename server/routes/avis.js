@@ -56,6 +56,13 @@ router.post('/', auth, requireRole('client'), async (req, res) => {
   await db.prepare(
     'INSERT INTO avis (tache_id, client_id, travailleur_id, note, commentaire) VALUES (?, ?, ?, ?, ?)'
   ).run(tache_id, req.user.id, cand.travailleur_id, n, String(commentaire || '').slice(0, 1000));
+  // Miroir dans la table reviews (système bidirectionnel) — best effort :
+  // ne fait pas échouer l'avis si la contrainte UNIQUE est déjà remplie.
+  try {
+    await db.prepare(
+      'INSERT INTO reviews (task_id, reviewer_id, reviewee_id, rating, comment) VALUES (?, ?, ?, ?, ?)'
+    ).run(tache_id, req.user.id, cand.travailleur_id, n, String(commentaire || '').slice(0, 500));
+  } catch { /* avis déjà présent dans reviews */ }
   res.status(201).json({ message: 'Avis enregistré, merci !' });
 });
 

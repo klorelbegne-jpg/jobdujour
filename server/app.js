@@ -17,7 +17,10 @@ import paiementWebhook, { webhookRouter as paiementWebhookRaw } from './routes/p
 import whatsappRoutes, { webhookRouter as whatsappWebhook } from './routes/whatsapp.js';
 import messagesRoutes from './routes/messages.js';
 import notificationsRoutes from './routes/notifications.js';
+import reviewsRoutes from './routes/reviews.js';
+import verificationRoutes, { adminRouter as verificationAdmin } from './routes/verification.js';
 import preuvesRoutes from './routes/preuves.js';
+import { rateLimit } from './ratelimit.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const app = express();
@@ -32,11 +35,15 @@ if (!process.env.JWT_SECRET && process.env.NODE_ENV === 'production') {
 const corsOrigin = process.env.CORS_ORIGIN || '*';
 app.use(cors({ origin: corsOrigin === '*' ? true : corsOrigin.split(',').map((s) => s.trim()) }));
 
-// En-têtes de sécurité minimaux (pas de dépendance externe).
+// En-têtes de sécurité (pas de dépendance externe).
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self)');
+  if (process.env.NODE_ENV === 'production') {
+    res.setHeader('Strict-Transport-Security', 'max-age=63072000; includeSubDomains; preload');
+  }
   next();
 });
 
@@ -50,13 +57,28 @@ app.use(express.json({ limit: '4mb' }));
 
 app.get('/api/health', (req, res) => res.json({ ok: true, service: 'job-du-jour' }));
 
+// Rate limiting global : 60 requêtes / minute / IP sur toute l'API.
+app.use(
+  '/api',
+  rateLimit({
+    prefixe: 'api',
+    fenetreMs: 60 * 1000,
+    max: 60,
+    cle: (req) => req.ip,
+    message: 'Trop de requêtes. Réessaie dans une minute.',
+  })
+);
+
 app.use('/api/auth', authRoutes);
 app.use('/api/competences', competencesRoutes);
 app.use('/api/taches', tachesRoutes);
 app.use('/api/avis', avisRoutes);
+app.use('/api/reviews', reviewsRoutes);
+app.use('/api/verification', verificationRoutes);
 app.use('/api/notifications', notificationsRoutes);
 app.use('/api/travailleur', travailleurRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/admin/verifications', verificationAdmin);
 app.use('/api/portefeuille', portefeuilleRoutes);
 app.use('/api/position', positionRoutes);
 app.use('/api/photo', photoRoutes);

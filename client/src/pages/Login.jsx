@@ -129,9 +129,13 @@ export default function Login() {
             S'inscrire
           </Link>
         </p>
-        <p className="mt-3 rounded-lg bg-surface-container dark:bg-ink-700 px-3 py-2 text-center font-mono text-[11px] text-on-surface-variant dark:text-slate-400">
-          Démo : 670000010 / pass123 (client) · 670000020 / pass123 (travailleur)
-        </p>
+        {/* Identifiants de démo : jamais affichés en production.
+            Visible en dev (npm run dev) ou si VITE_ENABLE_DEMO=true au build. */}
+        {(import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO === 'true') && (
+          <p className="mt-3 rounded-lg bg-surface-container dark:bg-ink-700 px-3 py-2 text-center font-mono text-[11px] text-on-surface-variant dark:text-slate-400">
+            Démo : 670000010 / pass123 (client) · 670000020 / pass123 (travailleur)
+          </p>
+        )}
       </div>
     </div>
   );

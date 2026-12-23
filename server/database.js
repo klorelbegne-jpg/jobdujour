@@ -297,6 +297,20 @@ CREATE TABLE IF NOT EXISTS notifications (
   FOREIGN KEY (utilisateur_id) REFERENCES utilisateurs(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS reviews (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  task_id     INTEGER NOT NULL,
+  reviewer_id INTEGER NOT NULL,
+  reviewee_id INTEGER NOT NULL,
+  rating      INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 5),
+  comment     TEXT,
+  created_at  TEXT DEFAULT (datetime('now')),
+  FOREIGN KEY (task_id) REFERENCES taches(id) ON DELETE CASCADE,
+  FOREIGN KEY (reviewer_id) REFERENCES utilisateurs(id) ON DELETE CASCADE,
+  FOREIGN KEY (reviewee_id) REFERENCES utilisateurs(id) ON DELETE CASCADE,
+  UNIQUE(task_id, reviewer_id)
+);
+
 CREATE INDEX IF NOT EXISTS idx_transactions_utilisateur ON transactions(utilisateur_id);
 CREATE INDEX IF NOT EXISTS idx_transactions_tache       ON transactions(tache_id);
 CREATE INDEX IF NOT EXISTS idx_taches_client            ON taches(client_id);
@@ -306,6 +320,8 @@ CREATE INDEX IF NOT EXISTS idx_candidatures_tache       ON candidatures(tache_id
 CREATE INDEX IF NOT EXISTS idx_notifications_user      ON notifications(utilisateur_id, lue, id);
 CREATE INDEX IF NOT EXISTS idx_avis_travailleur         ON avis(travailleur_id);
 CREATE INDEX IF NOT EXISTS idx_avis_tache               ON avis(tache_id);
+CREATE INDEX IF NOT EXISTS idx_reviews_reviewee         ON reviews(reviewee_id);
+CREATE INDEX IF NOT EXISTS idx_reviews_reviewer         ON reviews(reviewer_id);
 CREATE INDEX IF NOT EXISTS idx_litiges_tache            ON litiges(tache_id);
 CREATE INDEX IF NOT EXISTS idx_messages_tache           ON messages(tache_id, id);
 CREATE INDEX IF NOT EXISTS idx_preuves_tache            ON preuves(tache_id);
@@ -650,6 +666,15 @@ export function initDb() {
         }
         if (!ucols.includes('longitude')) {
           await db.exec('ALTER TABLE utilisateurs ADD COLUMN longitude REAL');
+        }
+        if (!ucols.includes('is_verified')) {
+          await db.exec('ALTER TABLE utilisateurs ADD COLUMN is_verified INTEGER NOT NULL DEFAULT 0');
+        }
+        if (!ucols.includes('verified_at')) {
+          await db.exec('ALTER TABLE utilisateurs ADD COLUMN verified_at TEXT');
+        }
+        if (!ucols.includes('justificatif')) {
+          await db.exec('ALTER TABLE utilisateurs ADD COLUMN justificatif TEXT');
         }
       }
 

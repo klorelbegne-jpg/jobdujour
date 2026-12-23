@@ -6,6 +6,10 @@ import { LOGO, SLOGAN } from '../brand';
 import { Button, Field, ErrorBanner, Icon } from '../components/ui';
 
 const QUARTIERS = ['Biteng', 'Odza', 'Mokolo', 'Mvog-Mbi', 'Nlongkak'];
+const MOTS_DE_PASSE_BLOQUES = new Set([
+  '123456', '12345678', 'password', 'pass123', 'qwerty', 'azerty',
+  '111111', '000000', 'motdepasse', 'abcdef', '123456789',
+]);
 
 export default function Register() {
   const { register } = useAuth();
@@ -34,6 +38,14 @@ export default function Register() {
   const submit = async (e) => {
     e.preventDefault();
     setError('');
+    if (form.mot_de_passe.length < 8) {
+      setError('Le mot de passe doit contenir au moins 8 caractères.');
+      return;
+    }
+    if (MOTS_DE_PASSE_BLOQUES.has(form.mot_de_passe.toLowerCase())) {
+      setError('Ce mot de passe est trop courant. Choisis-en un plus sûr.');
+      return;
+    }
     setLoading(true);
     try {
       const user = await register({
@@ -170,14 +182,14 @@ export default function Register() {
                 ))}
               </select>
             </Field>
-            <Field label="Mot de passe *" htmlFor="mot_de_passe" hint="6 caractères minimum.">
+            <Field label="Mot de passe *" htmlFor="mot_de_passe" hint="8 caractères minimum, évite les mots de passe courants.">
               <input
                 id="mot_de_passe"
                 name="mot_de_passe"
                 type="password"
                 autoComplete="new-password"
                 required
-                minLength={6}
+                minLength={8}
                 maxLength={72}
                 value={form.mot_de_passe}
                 onChange={(e) => setForm({ ...form, mot_de_passe: e.target.value })}

@@ -8,7 +8,7 @@ router.use(auth, requireRole('travailleur'));
 // GET /api/travailleur/profil
 router.get('/profil', async (req, res) => {
   const u = await db
-    .prepare('SELECT id, nom, prenom, telephone, ville, quartier, photo, disponibilite, latitude, longitude FROM utilisateurs WHERE id = ?')
+    .prepare('SELECT id, nom, prenom, telephone, ville, quartier, photo, disponibilite, latitude, longitude, is_verified, verified_at FROM utilisateurs WHERE id = ?')
     .get(req.user.id);
   const competences = await db
     .prepare(

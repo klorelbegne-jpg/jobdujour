@@ -29,6 +29,7 @@ const TABS = [
   { key: 'taches', label: 'Tâches', icon: 'clipboard' },
   { key: 'transactions', label: 'Transactions', icon: 'wallet' },
   { key: 'litiges', label: 'Litiges', icon: 'alert' },
+  { key: 'verifications', label: 'Vérifications', icon: 'shield' },
 ];
 
 export default function AdminDashboard() {
@@ -37,6 +38,7 @@ export default function AdminDashboard() {
   const [taches, setTaches] = useState([]);
   const [transactions, setTransactions] = useState([]);
   const [litiges, setLitiges] = useState([]);
+  const [verifications, setVerifications] = useState([]);
   const [tab, setTab] = useState('utilisateurs');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -47,18 +49,20 @@ export default function AdminDashboard() {
   const load = useCallback(async () => {
     setError('');
     try {
-      const [s, u, t, trx, lg] = await Promise.all([
+      const [s, u, t, trx, lg, vf] = await Promise.all([
         api('/admin/stats'),
         api('/admin/utilisateurs'),
         api('/admin/taches'),
         api('/admin/transactions?pageSize=100'),
         api('/admin/litiges'),
+        api('/admin/verifications'),
       ]);
       setStats(s);
       setUsers(u);
       setTaches(t);
       setTransactions(trx.transactions);
       setLitiges(lg);
+      setVerifications(vf.demandes || []);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -95,6 +99,19 @@ export default function AdminDashboard() {
       load();
     } catch (e) {
       setError(e.message);
+    }
+  };
+
+  const traiterVerification = async (id, action) => {
+    setBusy(true);
+    setError('');
+    try {
+      await api(`/admin/verifications/${id}/${action}`, { method: 'POST' });
+      await load();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -411,6 +428,44 @@ export default function AdminDashboard() {
                       </Button>
                     </div>
                   )}
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      )}
+
+      {tab === 'verifications' && (
+        <Card className="overflow-hidden">
+          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+            <h2 className="text-sm font-bold uppercase tracking-wide text-slate-700 dark:text-slate-300">Demandes de vérification</h2>
+            <span className="font-mono text-xs text-slate-400 dark:text-slate-500">{verifications.length} en attente</span>
+          </div>
+          {verifications.length === 0 ? (
+            <EmptyState icon={<Icon name="check-circle" size={26} />} title="Aucune demande en attente" />
+          ) : (
+            <div className="space-y-3 p-5">
+              {verifications.map((v) => (
+                <div key={v.id} className="flex flex-wrap items-center gap-4 rounded-xl border border-slate-200 dark:border-ink-700 bg-white dark:bg-ink-800 p-4">
+                  {v.justificatif && (
+                    <a href={v.justificatif} target="_blank" rel="noreferrer">
+                      <img src={v.justificatif} alt="Justificatif" className="h-20 w-20 rounded-lg object-cover" />
+                    </a>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="font-bold text-slate-900 dark:text-slate-100">{v.prenom} {v.nom}</p>
+                    <p className="text-sm text-slate-500 dark:text-slate-400">
+                      {v.role === 'client' ? 'Client' : 'Travailleur'} · {v.telephone} · {v.quartier || v.ville}
+                    </p>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button variant="primary" size="sm" loading={busy} onClick={() => traiterVerification(v.id, 'valider')}>
+                      Valider
+                    </Button>
+                    <Button variant="secondary" size="sm" loading={busy} onClick={() => traiterVerification(v.id, 'rejeter')}>
+                      Rejeter
+                    </Button>
+                  </div>
                 </div>
               ))}
             </div>

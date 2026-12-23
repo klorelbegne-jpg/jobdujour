@@ -4,31 +4,19 @@ import jwt from 'jsonwebtoken';
 import db from '../database.js';
 import { auth, JWT_SECRET } from '../middleware.js';
 import { cleanStr, normaliserTelephone } from '../utils.js';
+import { rateLimit } from '../ratelimit.js';
 
 const router = Router();
 
-// Anti brute-force : 10 tentatives / 10 min par IP+téléphone (mémoire, suffisant
-// pour un déploiement mono-instance ; à remplacer par Redis si multi-instance).
-const tentatives = new Map(); // clé -> [timestamps]
-const MAX_TENTATIVES = 10;
-const FENETRE_MS = 10 * 60 * 1000;
-
-function limiter(req, res, next) {
-  const cle = `${req.ip}|${req.body?.telephone || ''}`;
-  const now = Date.now();
-  const liste = (tentatives.get(cle) || []).filter((t) => now - t < FENETRE_MS);
-  if (liste.length >= MAX_TENTATIVES) {
-    return res.status(429).json({ error: 'Trop de tentatives. Réessayez dans quelques minutes.' });
-  }
-  liste.push(now);
-  tentatives.set(cle, liste);
-  if (tentatives.size > 5000) {
-    for (const [k, v] of tentatives) {
-      if (v.every((t) => now - t >= FENETRE_MS)) tentatives.delete(k);
-    }
-  }
-  next();
-}
+// Anti brute-force : 5 tentatives / 15 min par IP+téléphone (Upstash si configuré,
+// sinon mémoire — voir server/ratelimit.js).
+const authLimiter = rateLimit({
+  prefixe: 'auth',
+  fenetreMs: 15 * 60 * 1000,
+  max: 5,
+  cle: (req) => `${req.ip}|${req.body?.telephone || ''}`,
+  message: 'Trop de tentatives. Réessaie dans 15 minutes.',
+});
 
 const publicUser = (row) => ({
   id: row.id,
@@ -39,6 +27,7 @@ const publicUser = (row) => ({
   quartier: row.quartier,
   role: row.role,
   photo: row.photo,
+  is_verified: Boolean(row.is_verified),
   disponibilite: row.disponibilite,
   solde: row.solde ?? 0,
   latitude: row.latitude ?? null,
@@ -46,11 +35,16 @@ const publicUser = (row) => ({
 });
 
 const TEL_INSCRIPTION = /^6\d{8}$/; // mobile camerounais : 9 chiffres commençant par 6
-const MOT_DE_PASSE_MIN = 6;
+const MOT_DE_PASSE_MIN = 8;
 const MOT_DE_PASSE_MAX = 72; // limite bcrypt
+// Mots de passe trop courants — refusés à l'inscription.
+const MOTS_DE_PASSE_BLOQUES = new Set([
+  '123456', '12345678', 'password', 'pass123', 'qwerty', 'azerty',
+  '111111', '000000', 'motdepasse', 'abcdef', '123456789',
+]);
 
 // POST /api/auth/register
-router.post('/register', limiter, async (req, res) => {
+router.post('/register', authLimiter, async (req, res) => {
   const nom = cleanStr(req.body?.nom, 50);
   const prenom = cleanStr(req.body?.prenom, 50);
   const telephone = normaliserTelephone(req.body?.telephone);
@@ -70,6 +64,9 @@ router.post('/register', limiter, async (req, res) => {
   }
   if (mot_de_passe.length < MOT_DE_PASSE_MIN) {
     return res.status(400).json({ error: `Le mot de passe doit contenir au moins ${MOT_DE_PASSE_MIN} caractères.` });
+  }
+  if (MOTS_DE_PASSE_BLOQUES.has(mot_de_passe.toLowerCase())) {
+    return res.status(400).json({ error: 'Ce mot de passe est trop courant. Choisis-en un plus sûr.' });
   }
   if (mot_de_passe.length > MOT_DE_PASSE_MAX) {
     return res.status(400).json({ error: 'Le mot de passe est trop long.' });
@@ -106,7 +103,7 @@ router.post('/register', limiter, async (req, res) => {
 });
 
 // POST /api/auth/login
-router.post('/login', limiter, async (req, res) => {
+router.post('/login', authLimiter, async (req, res) => {
   const telephone = normaliserTelephone(req.body?.telephone);
   const brut = typeof req.body?.telephone === 'string' ? req.body.telephone.trim() : '';
   const mot_de_passe = typeof req.body?.mot_de_passe === 'string' ? req.body.mot_de_passe : '';
