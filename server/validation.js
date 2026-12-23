@@ -9,9 +9,12 @@ const idPositif = z.number().int().positive();
 const telephone = z.string().trim().min(9).max(15);
 
 export const schemas = {
+  // Login volontairement souple : de vieux comptes peuvent avoir des formats
+  // de téléphone exotiques — on ne bloque jamais la connexion pour ça.
+  // Le hash bcrypt vérifie le mot de passe tel quel (pas de min 8 au login).
   login: z.object({
-    telephone,
-    mot_de_passe: z.string().min(1).max(72),
+    telephone: z.string().trim().min(5).max(40),
+    mot_de_passe: z.string().min(1).max(128),
   }).strict(),
 
   register: z.object({

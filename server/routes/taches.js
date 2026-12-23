@@ -6,7 +6,7 @@ import * as escrow from '../services/escrow.js';
 import { envoyerNotification } from '../services/whatsapp.js';
 import { notifier } from '../services/notifications.js';
 import { transition } from '../services/taskStateMachine.js';
-import { idempotent } from '../idempotence.js';
+import { idempotent, idempotenceTransactionnelle } from '../idempotence.js';
 import { schemas, valider } from '../validation.js';
 import { distanceKm, positionValide } from '../geo.js';
 
@@ -102,10 +102,10 @@ router.get('/', async (req, res) => {
 });
 
 // POST /api/taches — créer une tâche (client) + blocage atomique du budget
-router.post('/', requireRole('client'), idempotent('taches:publier'), (req, res) => {
+router.post('/', requireRole('client'), idempotenceTransactionnelle('taches:publier'), (req, res) => {
   const data = valider(schemas.publier, req, res);
   if (!data) return;
-  return handleAsync(res, () => escrow.publierAvecBlocage({ clientId: req.user.id, data }));
+  return handleAsync(res, () => escrow.publierAvecBlocage({ clientId: req.user.id, data, idem: req.idem }));
 });
 
 // GET /api/taches/client/mes-taches — tâches du client connecté
@@ -312,16 +312,16 @@ router.post('/:id/terminer', requireRole('travailleur'), idempotent('taches:term
 );
 
 // POST /api/taches/:id/valider — le client valide et paie (libération des fonds)
-router.post('/:id/valider', requireRole('client'), idempotent('taches:valider'), (req, res) =>
-  handleAsync(res, () => escrow.valider({ clientId: req.user.id, tacheId: req.params.id }))
+router.post('/:id/valider', requireRole('client'), idempotenceTransactionnelle('taches:valider'), (req, res) =>
+  handleAsync(res, () => escrow.valider({ clientId: req.user.id, tacheId: req.params.id, idem: req.idem }))
 );
 
 // POST /api/taches/:id/annuler — annulation (client ou travailleur retenu)
-router.post('/:id/annuler', idempotent('taches:annuler'), (req, res) => {
+router.post('/:id/annuler', idempotenceTransactionnelle('taches:annuler'), (req, res) => {
   const data = valider(schemas.annuler, req, res);
   if (!data) return;
   return handleAsync(res, () =>
-    escrow.annuler({ userId: req.user.id, role: req.user.role, tacheId: req.params.id, motif: data.motif })
+    escrow.annuler({ userId: req.user.id, role: req.user.role, tacheId: req.params.id, motif: data.motif, idem: req.idem })
   );
 });
 

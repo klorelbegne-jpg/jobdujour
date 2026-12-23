@@ -10,6 +10,7 @@ import { estMoyenValide, normaliserTelephone } from '../utils.js';
 import { notifier, notifierTravailleurs } from './notifications.js';
 import { ecrireLigne, commissionPour, WalletError } from './wallet.js';
 import { transition, TransitionError } from './taskStateMachine.js';
+import { solderIdempotence } from '../idempotence.js';
 
 export class EscrowError extends Error {
   constructor(code, message, status = 400) {
@@ -133,7 +134,7 @@ async function libererFonds(tache, reference = `TACHE-${tache.id}`) {
 // Applique l'effet d'un paiement confirmé sur le solde (idempotent via
 // effet_applique). Appelé juste après initier() si le provider répond
 // 'reussi' tout de suite (simulation), et par le webhook sinon.
-export async function appliquerEffetPaiement(reference) {
+export async function appliquerEffetPaiement(reference, opts = {}) {
   return tx(async () => {
     const p = await paiement.getPaiement(reference);
     if (!p || p.statut !== 'reussi' || p.effet_applique) {
@@ -150,7 +151,18 @@ export async function appliquerEffetPaiement(reference) {
       await debit(p.utilisateur_id, null, 'retrait', p.montant, p.reference);
     }
     await db.prepare('UPDATE paiements SET effet_applique = 1 WHERE id = ?').run(p.id);
-    return { applique: true, paiement: p };
+    // Clé d'idempotence + réponse dans la MÊME transaction que l'effet wallet.
+    let reponse = null;
+    if (opts.idem?.cle) {
+      reponse = {
+        reference: p.reference,
+        statut: 'reussi',
+        payment_url: p.payment_url,
+        solde: (await qUser(p.utilisateur_id)).solde,
+      };
+      await solderIdempotence(opts.idem, reponse);
+    }
+    return { applique: true, paiement: p, reponse };
   });
 }
 
@@ -176,7 +188,7 @@ function validerMoyenNumero(moyen, numero) {
   return { moyen: m, numero: n };
 }
 
-export async function recharger({ clientId, montant, moyen, numero }) {
+export async function recharger({ clientId, montant, moyen, numero, idem = null }) {
   assertPaiementProduction();
   if (!isPosInt(montant)) fail('MONTANT_INVALIDE', 'Le montant doit être un entier positif.');
   if (montant > config.rechargeMax) {
@@ -188,16 +200,23 @@ export async function recharger({ clientId, montant, moyen, numero }) {
 
   const { moyen: m, numero: n } = validerMoyenNumero(moyen, numero);
   const p = await paiement.initier({ userId: clientId, type: 'recharge', montant, moyen: m, numero: n });
-  if (p.statut === 'reussi') await appliquerEffetPaiement(p.reference);
-  return {
+  if (p.statut === 'reussi') {
+    const effet = await appliquerEffetPaiement(p.reference, { idem });
+    if (effet.reponse) return effet.reponse;
+  }
+  const reponse = {
     reference: p.reference,
     statut: p.statut,
     payment_url: p.payment_url,
     solde: (await qUser(clientId)).solde,
   };
+  // Paiement non encore confirmé : aucun effet wallet → la clé est enregistrée
+  // seule (sa propre tx), le replay renverra la même payment_url.
+  if (idem?.cle) await tx(() => solderIdempotence(idem, reponse));
+  return reponse;
 }
 
-export async function demanderRetrait({ workerId, montant, moyen, numero }) {
+export async function demanderRetrait({ workerId, montant, moyen, numero, idem = null }) {
   assertPaiementProduction();
   if (!isPosInt(montant)) fail('MONTANT_INVALIDE', 'Le montant doit être un entier positif.');
   if (montant < config.retraitMin) {
@@ -210,13 +229,18 @@ export async function demanderRetrait({ workerId, montant, moyen, numero }) {
 
   const { moyen: m, numero: n } = validerMoyenNumero(moyen, numero);
   const p = await paiement.initier({ userId: workerId, type: 'retrait', montant, moyen: m, numero: n });
-  if (p.statut === 'reussi') await appliquerEffetPaiement(p.reference);
-  return {
+  if (p.statut === 'reussi') {
+    const effet = await appliquerEffetPaiement(p.reference, { idem });
+    if (effet.reponse) return effet.reponse;
+  }
+  const reponse = {
     reference: p.reference,
     statut: p.statut,
     payment_url: p.payment_url,
     solde: (await qUser(workerId)).solde,
   };
+  if (idem?.cle) await tx(() => solderIdempotence(idem, reponse));
+  return reponse;
 }
 
 export async function listerPaiements(userId, limit = 10) {
@@ -246,7 +270,7 @@ export async function getPortefeuille(userId, page = 1, pageSize = 20) {
 
 // ======================= TÂCHES =======================
 
-export async function publierAvecBlocage({ clientId, data }) {
+export async function publierAvecBlocage({ clientId, data, idem = null }) {
   const budget = Number(data.budget);
   const titre = clean(data.titre, 120);
   const categorie = clean(data.categorie, 60);
@@ -337,7 +361,11 @@ export async function publierAvecBlocage({ clientId, data }) {
       compteCredit: `sequestre:tache:${tacheId}`, cle: `hold:tache:${tacheId}`,
       motif: `Blocage fonds mission #${tacheId}`, sens: 'debit',
     });
-    return { id: Number(tacheId), solde: (await qUser(clientId)).solde, montant_bloque: budget };
+    const res = { id: Number(tacheId), solde: (await qUser(clientId)).solde, montant_bloque: budget };
+    // Clé d'idempotence + résultat dans la MÊME transaction que l'effet wallet :
+    // un crash après commit rejoue la réponse, un échec avant commit ne laisse rien.
+    await solderIdempotence(idem, res);
+    return res;
   });
   // Nouvelle mission visible par les travailleurs ayant la compétence correspondante.
   await notifierTravailleurs(categorie, result.id, {
@@ -384,7 +412,7 @@ export async function declarerFin({ workerId, tacheId }) {
   return result;
 }
 
-export async function valider({ clientId, tacheId }) {
+export async function valider({ clientId, tacheId, idem = null }) {
   let workerId = null;
   let titre = '';
   const result = await tx(async () => {
@@ -401,7 +429,9 @@ export async function valider({ clientId, tacheId }) {
     workerId = tache.travailleur_id;
     titre = tache.titre;
     await transition({ tache, action: 'valider', acteur: { id: clientId, role: 'client' } });
-    return libererFonds(tache);
+    const res = await libererFonds(tache);
+    await solderIdempotence(idem, res);
+    return res;
   });
   await notifier(workerId, {
     type: 'paiement_recu',
@@ -412,7 +442,7 @@ export async function valider({ clientId, tacheId }) {
   return result;
 }
 
-export async function annuler({ userId, role, tacheId, motif = '' }) {
+export async function annuler({ userId, role, tacheId, motif = '', idem = null }) {
   let autrui = null;
   let titre = '';
   const result = await tx(async () => {
@@ -451,10 +481,11 @@ export async function annuler({ userId, role, tacheId, motif = '' }) {
     });
 
     // Travailleur annule ou client annule avant acceptation : remboursement intégral.
+    let res;
     if (estTravailleur || tache.statut === 'en_attente' || !tache.travailleur_id) {
       await refund(tache.client_id, budget, 'REFUND_CLIENT', `annuler:tache:${tache.id}:client`);
-      return { rembourse: budget, travailleur: 0 };
-    }
+      res = { rembourse: budget, travailleur: 0 };
+    } else {
 
     // Client annule après acceptation : frais pour le travailleur, reste remboursé.
     const pctFrais = Number.isInteger(tache.annulation_pct)
@@ -472,7 +503,10 @@ export async function annuler({ userId, role, tacheId, motif = '' }) {
       });
     }
     await refund(tache.client_id, rembourse, 'REFUND_CLIENT', `annuler:tache:${tache.id}:client`);
-    return { rembourse, travailleur: frais };
+      res = { rembourse, travailleur: frais };
+    }
+    await solderIdempotence(idem, res);
+    return res;
   });
   if (autrui) {
     await notifier(autrui, {

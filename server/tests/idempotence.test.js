@@ -119,8 +119,8 @@ test('Idempotence : même clé + corps différent → 422', async () => {
   const client = await makeUser('client', 100000);
   const tok = await token(client);
   const cle = `test-${randomUUID()}`;
-  await post('/api/taches', { titre: 'A', categorie: 'Ménage', budget: 5000, photos: [PHOTO] }, { token: tok, cle });
-  const r = await post('/api/taches', { titre: 'B', categorie: 'Ménage', budget: 5000, photos: [PHOTO] }, { token: tok, cle });
+  await post('/api/taches', { titre: 'Titre A', categorie: 'Ménage', budget: 5000, photos: [PHOTO] }, { token: tok, cle });
+  const r = await post('/api/taches', { titre: 'Titre B', categorie: 'Ménage', budget: 5000, photos: [PHOTO] }, { token: tok, cle });
   assert.equal(r.status, 422);
 });
 
@@ -158,4 +158,79 @@ test('valider() : requête valide retournée, invalide → null', () => {
   assert.equal(schemas.review.safeParse({ tache_id: 1, rating: 5, hack: 1 }).success, false);
   assert.equal(schemas.review.safeParse({ tache_id: 1, rating: 5, comment: 'ok' }).success, true);
   assert.equal(schemas.publier.safeParse({ titre: 't', categorie: 'c', budget: 100, photos: [] }).success, false);
+});
+
+// ---------- Idempotence transactionnelle ----------
+// Clé + réponse + effet wallet dans la MÊME transaction (publier/valider/
+// annuler/recharger/retrait). Un crash après commit rejoue la réponse ;
+// un échec avant commit ne laisse aucune clé bloquée.
+
+import crypto from 'node:crypto';
+const empreinte = (userId, route, body) =>
+  crypto.createHash('sha256').update(`${userId}|${route}|${JSON.stringify(body)}`).digest('hex');
+const corpsValide = () => ({ titre: 'TxnIdem', categorie: 'Ménage', budget: 8000, photos: [PHOTO] });
+
+test('Crash après commit : retry même clé → réponse initiale, un seul DEPOSIT_HOLD', async () => {
+  const client = await makeUser('client', 50000);
+  const corps = corpsValide();
+  const cle = `crash-${randomUUID()}`;
+  // Simule un appel direct escrow (commit + solder) puis crash avant réponse HTTP.
+  const idem = { route: 'taches:publier', cle, empreinte: empreinte(client.id, 'taches:publier', corps), userId: client.id };
+  const res1 = await escrow.publierAvecBlocage({ clientId: client.id, data: corps, idem });
+  assert.ok(res1.id > 0);
+
+  // Retry HTTP avec la même clé + même corps → réponse rejouée depuis la table.
+  const tok = await token(client);
+  const r2 = await post('/api/taches', corps, { token: tok, cle });
+  assert.equal(r2.status, 200);
+  const j2 = await r2.json();
+  assert.equal(j2.id, res1.id, 'même tâche renvoyée');
+
+  const holds = await db
+    .prepare("SELECT COUNT(*) AS n FROM wallet_transactions WHERE type = 'DEPOSIT_HOLD' AND user_id = ?")
+    .get(client.id);
+  assert.equal(holds.n, 1, 'un seul mouvement d\'argent');
+  const cles = await db
+    .prepare("SELECT COUNT(*) AS n FROM idempotency_keys WHERE cle = ? AND statut = 'termine'")
+    .get(cle);
+  assert.equal(cles.n, 1);
+});
+
+test('Échec avant commit : aucune clé enregistrée, le retry réussit', async () => {
+  const client = await makeUser('client', 0); // solde insuffisant → échec dans la tx
+  const corps = { ...corpsValide(), budget: 20000 };
+  const cle = `fail-${randomUUID()}`;
+  const tok = await token(client);
+
+  const r1 = await post('/api/taches', corps, { token: tok, cle });
+  assert.ok(r1.status >= 400, `échec attendu, reçu ${r1.status}`);
+  const reste = await db
+    .prepare('SELECT COUNT(*) AS n FROM idempotency_keys WHERE cle = ?')
+    .get(cle);
+  assert.equal(reste.n, 0, 'aucune clé après rollback');
+
+  // Le client recharge → retry avec la MÊME clé et le MÊME corps → succès.
+  await db.prepare('UPDATE utilisateurs SET solde = 50000 WHERE id = ?').run(client.id);
+  const r2 = await post('/api/taches', corps, { token: tok, cle });
+  assert.equal(r2.status, 200, 'le retry doit pouvoir réussir');
+  const j2 = await r2.json();
+  assert.ok(j2.id > 0);
+});
+
+test('Déconnexion client : jamais de clé « en_cours » bloquée sur les routes wallet', async () => {
+  const client = await makeUser('client', 50000);
+  const tok = await token(client);
+  const cle = `disc-${randomUUID()}`;
+  const corps = corpsValide();
+  const r = await post('/api/taches', corps, { token: tok, cle });
+  assert.equal(r.status, 200);
+  // La clé est enregistrée « termine » dans la tx — jamais « en_cours ».
+  const row = await db
+    .prepare('SELECT statut FROM idempotency_keys WHERE cle = ?')
+    .get(cle);
+  assert.equal(row.statut, 'termine');
+  const bloquees = await db
+    .prepare("SELECT COUNT(*) AS n FROM idempotency_keys WHERE user_id = ? AND statut = 'en_cours'")
+    .get(client.id);
+  assert.equal(bloquees.n, 0, 'aucune clé en_cours ne peut rester bloquée');
 });
