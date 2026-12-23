@@ -421,8 +421,8 @@ async function seedDemoData() {
   };
 
   const insertTask = db.prepare(
-    `INSERT INTO taches (client_id, titre, categorie, description, quartier, date_tache, heure, budget, whatsapp, statut)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO taches (client_id, titre, categorie, description, quartier, date_tache, heure, budget, whatsapp, statut, photos)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   );
 
   const taches = [
@@ -449,9 +449,12 @@ async function seedDemoData() {
   ];
 
   const tacheIds = [];
+  let tIdx = 0;
   for (const t of taches) {
-    const r = await insertTask.run(t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7], t[8], 'en_attente');
+    const photos = JSON.stringify([`https://picsum.photos/seed/jdj-demo-${tIdx}/640/640`]);
+    const r = await insertTask.run(t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7], t[8], 'en_attente', photos);
     tacheIds.push(r.lastInsertRowid);
+    tIdx += 1;
   }
 
   // Candidatures fictives
@@ -703,6 +706,14 @@ export function initDb() {
         await db.exec('ALTER TABLE taches_new RENAME TO taches');
         await db.exec('PRAGMA foreign_keys = ON');
       }
+
+      // Backfill photos pour les tâches existantes sans image (démo & anciennes).
+      // URLs placeholders stables (picsum) — format JSON array comme en prod.
+      await db.exec(`
+        UPDATE taches
+        SET photos = '["https://picsum.photos/seed/jdj-' || id || '/640/640"]'
+        WHERE photos IS NULL OR photos = ''
+      `);
 
       // Backfill travailleur_id pour les tâches en cours issues d'une candidature acceptée.
       await db.exec(`
