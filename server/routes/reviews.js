@@ -49,13 +49,12 @@ router.post('/', auth, async (req, res) => {
     .prepare('SELECT prenom, nom FROM utilisateurs WHERE id = ?')
     .get(req.user.id);
   const nomAuteur = auteur ? `${auteur.prenom} ${auteur.nom}`.trim() : 'Un utilisateur';
-  await notifier(
-    revieweeId,
-    'avis',
-    `Nouvel avis — ${rating}/5`,
-    `${nomAuteur} a laissé un avis sur votre mission « #${tacheId} » : « ${comment.slice(0, 80)}${comment.length > 80 ? '…' : ''} »`,
-    revieweeId === tache.travailleur_id ? '/travailleur/profil' : '/client/tableau-de-bord'
-  );
+  await notifier(revieweeId, {
+    type: 'avis',
+    titre: `Nouvel avis — ${rating}/5`,
+    message: `${nomAuteur} a laissé un avis sur votre mission « #${tacheId} » : « ${comment.slice(0, 80)}${comment.length > 80 ? '…' : ''} »`,
+    lien: revieweeId === tache.travailleur_id ? '/travailleur/profil' : '/client/tableau-de-bord',
+  });
 
   const agg = await db
     .prepare('SELECT AVG(rating) AS moy, COUNT(*) AS nb FROM reviews WHERE reviewee_id = ?')

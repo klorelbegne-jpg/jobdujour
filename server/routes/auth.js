@@ -14,7 +14,8 @@ const authLimiter = rateLimit({
   prefixe: 'auth',
   fenetreMs: 15 * 60 * 1000,
   max: 5,
-  cle: (req) => `${req.ip}|${req.body?.telephone || ''}`,
+  cle: (req) =>
+    `${(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.ip}|${req.body?.telephone || ''}`,
   message: 'Trop de tentatives. Réessaie dans 15 minutes.',
 });
 

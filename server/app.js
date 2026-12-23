@@ -57,6 +57,10 @@ app.use(express.json({ limit: '4mb' }));
 
 app.get('/api/health', (req, res) => res.json({ ok: true, service: 'job-du-jour' }));
 
+// Derrière Vercel, req.ip = proxy interne : on lit le vrai client via X-Forwarded-For.
+const ipClient = (req) => (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.ip;
+app.set('trust proxy', true);
+
 // Rate limiting global : 60 requêtes / minute / IP sur toute l'API.
 app.use(
   '/api',
@@ -64,7 +68,7 @@ app.use(
     prefixe: 'api',
     fenetreMs: 60 * 1000,
     max: 60,
-    cle: (req) => req.ip,
+    cle: ipClient,
     message: 'Trop de requêtes. Réessaie dans une minute.',
   })
 );
