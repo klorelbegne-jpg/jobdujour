@@ -30,7 +30,15 @@
   }
 
   ::selection {
-    @apply bg-orange-200 text-ink-950;
+    @apply bg-brand-200 text-ink-950;
+  }
+
+  /* Focus clavier visible partout (accessibilité) */
+  :focus-visible {
+    @apply outline-none ring-2 ring-brand-500 ring-offset-2;
+  }
+  .dark :focus-visible {
+    @apply ring-brand-400 ring-offset-ink-900;
   }
 
   ::-webkit-scrollbar {
@@ -44,7 +52,7 @@
     @apply rounded-full bg-ink-200;
   }
   ::-webkit-scrollbar-thumb:hover {
-    @apply bg-ink-300;
+    @apply bg-brand-300;
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -191,15 +199,15 @@
     @apply font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-ink-400;
   }
 
-  /* ---------- Boutons ---------- */
+  /* ---------- Boutons (style Stitch : pilules arrondies) ---------- */
   .btn {
-    @apply relative inline-flex select-none items-center justify-center gap-2 rounded-xl font-semibold transition-all duration-200 outline-none focus-visible:ring-2 focus-visible:ring-orange-400 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 active:scale-[0.97];
+    @apply relative inline-flex select-none items-center justify-center gap-2 rounded-full font-semibold transition-all duration-200 outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 active:scale-[0.97];
   }
   .btn-primary {
-    @apply bg-gradient-brand text-white shadow-card hover:shadow-lift;
+    @apply bg-primary text-on-primary shadow-card hover:bg-brand-700;
   }
   .btn-accent {
-    @apply bg-gradient-accent text-white shadow-card hover:shadow-glow;
+    @apply bg-secondary text-on-secondary shadow-card hover:bg-orange-600;
   }
   .btn-secondary {
     @apply border border-ink-200 bg-white text-ink-800 hover:border-brand-300 hover:bg-brand-50;
@@ -235,7 +243,7 @@
 
   /* ---------- Formulaires ---------- */
   .input {
-    @apply w-full rounded-xl border border-ink-200 bg-white px-4 py-3 text-ink-900 outline-none transition-all placeholder:text-ink-400 focus:border-brand-500 focus:ring-4 focus:ring-brand-100/70;
+    @apply w-full rounded-xl border border-ink-200 bg-white px-4 py-3 text-ink-900 outline-none transition-all placeholder:text-ink-400 focus:border-brand-600 focus:ring-4 focus:ring-brand-100;
   }
   .label {
     @apply mb-1.5 block text-sm font-medium text-ink-700;
