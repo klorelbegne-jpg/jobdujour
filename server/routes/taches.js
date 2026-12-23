@@ -5,6 +5,7 @@ import { handleAsync } from '../http.js';
 import * as escrow from '../services/escrow.js';
 import { envoyerNotification } from '../services/whatsapp.js';
 import { notifier } from '../services/notifications.js';
+import { transition } from '../services/taskStateMachine.js';
 import { distanceKm, positionValide } from '../geo.js';
 
 const router = Router();
@@ -184,7 +185,12 @@ router.post('/candidatures/:id/decision', requireRole('client'), async (req, res
   await tx(async () => {
     await db.prepare('UPDATE candidatures SET statut = ? WHERE id = ?').run(statut, cand.id);
     if (statut === 'acceptee') {
-      await db.prepare("UPDATE taches SET statut = 'en_cours', travailleur_id = ? WHERE id = ?").run(
+      const tacheRow = await db.prepare('SELECT * FROM taches WHERE id = ?').get(cand.tache_id);
+      await transition({
+        tache: tacheRow, action: 'accepter',
+        acteur: { id: req.user.id, role: 'client' },
+      });
+      await db.prepare('UPDATE taches SET travailleur_id = ? WHERE id = ?').run(
         cand.travailleur_id,
         cand.tache_id
       );

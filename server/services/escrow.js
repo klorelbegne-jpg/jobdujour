@@ -8,6 +8,8 @@ import { config } from '../config.js';
 import * as paiement from './paiement.js';
 import { estMoyenValide, normaliserTelephone } from '../utils.js';
 import { notifier, notifierTravailleurs } from './notifications.js';
+import { ecrireLigne, commissionPour, WalletError } from './wallet.js';
+import { transition, TransitionError } from './taskStateMachine.js';
 
 export class EscrowError extends Error {
   constructor(code, message, status = 400) {
@@ -36,6 +38,36 @@ const qUser = (id) => db.prepare('SELECT * FROM utilisateurs WHERE id = ?').get(
 const qPlatform = () =>
   db.prepare("SELECT id FROM utilisateurs WHERE role = 'admin' ORDER BY id LIMIT 1").get();
 
+// --- Écritures escrow dans le ledger immuable + miroir historique (transactions)
+// pour l'affichage portefeuille. Le solde n'est mis à jour QUE par ecrireLigne.
+const LEGACY_TYPE = {
+  DEPOSIT_HOLD: 'blocage',
+  RELEASE_TO_WORKER: 'liberation',
+  REFUND_CLIENT: 'remboursement',
+  SPLIT_LITIGATION: 'liberation',
+  ADJUSTMENT: 'recharge',
+};
+
+async function legacy(userId, tacheId, type, montant, reference = null) {
+  await db
+    .prepare(
+      `INSERT INTO transactions (utilisateur_id, tache_id, type, montant, reference)
+       VALUES (?, ?, ?, ?, ?)`
+    )
+    .run(userId, tacheId, LEGACY_TYPE[type] || 'recharge', montant, reference);
+}
+
+async function ledger({ userId, taskId, type, montant, compteDebit, compteCredit, cle, motif, sens }) {
+  const r = await ecrireLigne({ userId, taskId, type, montant, compteDebit, compteCredit, cle, motif, sens });
+  await legacy(userId, taskId, type, montant, `TACHE-${taskId}`);
+  return r;
+}
+
+// Commission plateforme : fonction pure, taux figé sur la tâche (commission_pct).
+function pctTache(tache) {
+  return Number.isInteger(tache.commission_pct) ? tache.commission_pct : config.commissionPct;
+}
+
 async function credit(userId, tacheId, type, montant, reference = null) {
   await db
     .prepare(
@@ -60,17 +92,39 @@ function assertNotSuspended(user) {
   if (user.suspendu) fail('COMPTE_SUSPENDU', 'Ce compte est suspendu.', 403);
 }
 
-// Libération des fonds (validation client OU automatique). À appeler DANS une tx.
-async function libererFonds(tache) {
+// Libération des fonds via le ledger immuable (appelé DANS une tx, APRÈS
+// transition('valider')). Écritures idempotentes : un retry sur la même tâche
+// retombe sur les mêmes clés et est ignoré proprement.
+async function libererFonds(tache, reference = `TACHE-${tache.id}`) {
   const budget = tache.montant_bloque;
-  const commission = Math.floor((budget * config.commissionPct) / 100);
+  const pct = pctTache(tache);
+  const commission = commissionPour(budget, pct);
   const net = budget - commission;
   const plateforme = await qPlatform();
-  if (plateforme) await credit(plateforme.id, tache.id, 'commission', commission, `TACHE-${tache.id}`);
-  if (tache.travailleur_id) await credit(tache.travailleur_id, tache.id, 'liberation', net, `TACHE-${tache.id}`);
-  await db.prepare(
-    "UPDATE taches SET statut = 'terminee', statut_paiement = 'libere', montant_bloque = 0 WHERE id = ?"
-  ).run(tache.id);
+  const ignorerDeja = async (fn) => {
+    try { await fn(); } catch (e) { if (e?.code !== 'DEJA_APPLIQUE') throw e; }
+  };
+  if (plateforme && commission > 0) {
+    await ignorerDeja(() =>
+      ledger({
+        userId: plateforme.id, taskId: tache.id, type: 'RELEASE_TO_WORKER',
+        montant: commission, compteDebit: `sequestre:tache:${tache.id}`,
+        compteCredit: 'plateforme:commissions', cle: `release:tache:${tache.id}:commission`,
+        motif: `Commission mission #${tache.id}`, sens: 'credit',
+      })
+    );
+  }
+  if (tache.travailleur_id && net > 0) {
+    await ignorerDeja(() =>
+      ledger({
+        userId: tache.travailleur_id, taskId: tache.id, type: 'RELEASE_TO_WORKER',
+        montant: net, compteDebit: `sequestre:tache:${tache.id}`,
+        compteCredit: `portefeuille:user:${tache.travailleur_id}`,
+        cle: `release:tache:${tache.id}:net`, motif: `Paiement mission #${tache.id}`,
+        sens: 'credit',
+      })
+    );
+  }
   return { commission, net };
 }
 
@@ -256,8 +310,8 @@ export async function publierAvecBlocage({ clientId, data }) {
       .prepare(
         `INSERT INTO taches
            (client_id, titre, categorie, description, quartier, date_tache, heure, budget, whatsapp,
-            statut, montant_bloque, statut_paiement, latitude, longitude, photos)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'en_attente', ?, 'bloque', ?, ?, ?)`
+            statut, montant_bloque, statut_paiement, latitude, longitude, photos, commission_pct)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'en_attente', ?, 'bloque', ?, ?, ?, ?)`
       )
       .run(
         clientId,
@@ -272,10 +326,17 @@ export async function publierAvecBlocage({ clientId, data }) {
         budget,
         latitude,
         longitude,
-        JSON.stringify(photosOk)
+        JSON.stringify(photosOk),
+        config.commissionPct
       );
     const tacheId = info.lastInsertRowid;
-    await debit(clientId, tacheId, 'blocage', budget, `TACHE-${tacheId}`);
+    // Séquestre : débit du portefeuille client → compte bloqué de la tâche.
+    await ledger({
+      userId: clientId, taskId: tacheId, type: 'DEPOSIT_HOLD',
+      montant: budget, compteDebit: `portefeuille:user:${clientId}`,
+      compteCredit: `sequestre:tache:${tacheId}`, cle: `hold:tache:${tacheId}`,
+      motif: `Blocage fonds mission #${tacheId}`, sens: 'debit',
+    });
     return { id: tacheId, solde: (await qUser(clientId)).solde, montant_bloque: budget };
   });
   // Nouvelle mission visible par les travailleurs ayant la compétence correspondante.
@@ -308,9 +369,10 @@ export async function declarerFin({ workerId, tacheId }) {
     if (nbPreuves === 0) {
       fail('PREUVE_MANQUANTE', 'Ajoutez au moins une photo de preuve avant de déclarer la tâche terminée.');
     }
-    await db.prepare(
-      "UPDATE taches SET statut = 'a_valider', date_declaration_fin = ? WHERE id = ?"
-    ).run(nowIso(), tacheId);
+    await transition({
+      tache, action: 'terminer',
+      acteur: { id: workerId, role: 'travailleur' },
+    });
     return { message: 'Fin déclarée. En attente de validation du client.' };
   });
   await notifier(clientId, {
@@ -329,14 +391,16 @@ export async function valider({ clientId, tacheId }) {
     const tache = await qTache(tacheId);
     if (!tache) fail('TACHE_INTROUVABLE', 'Tâche introuvable', 404);
     if (tache.client_id !== clientId) fail('NON_AUTORISE', "Vous n'êtes pas le client de cette tâche.", 403);
+    // Retry idempotent : déjà libérée → on renvoie le résultat initial.
+    if (tache.statut === 'terminee' && tache.statut_paiement === 'libere') {
+      return { deja_valide: true, commission: 0, net: 0 };
+    }
     if (tache.statut_paiement !== 'bloque') {
       fail('DEJA_VALIDE', 'Les fonds de cette tâche ont déjà été libérés ou remboursés.', 409);
     }
-    if (tache.statut !== 'a_valider') {
-      fail('ETAT_INVALIDE', "La tâche doit être en attente de validation.", 409);
-    }
     workerId = tache.travailleur_id;
     titre = tache.titre;
+    await transition({ tache, action: 'valider', acteur: { id: clientId, role: 'client' } });
     return libererFonds(tache);
   });
   await notifier(workerId, {
@@ -364,34 +428,47 @@ export async function annuler({ userId, role, tacheId }) {
     const estTravailleur = role === 'travailleur' && tache.travailleur_id === userId;
     if (!estClient && !estTravailleur) fail('NON_AUTORISE', 'Action non autorisée.', 403);
 
-    // Avant acceptation d'un travailleur : remboursement intégral.
-    if (tache.statut === 'en_attente' || !tache.travailleur_id) {
-      if (!estClient) fail('NON_AUTORISE', 'Seul le client peut annuler à cette étape.', 403);
-      await credit(tache.client_id, tache.id, 'remboursement', budget, `TACHE-${tache.id}`);
-      await db.prepare(
-        "UPDATE taches SET statut = 'annulee', statut_paiement = 'rembourse', montant_bloque = 0 WHERE id = ?"
-      ).run(tache.id);
-      return { rembourse: budget, travailleur: 0 };
+    // Règles d'annulation : avant travailleur → client seul ; après → client ou travailleur.
+    if ((tache.statut === 'en_attente' || !tache.travailleur_id) && !estClient) {
+      fail('NON_AUTORISE', 'Seul le client peut annuler à cette étape.', 403);
+    }
+    if (['a_valider', 'terminee', 'litige'].includes(tache.statut)) {
+      fail('ETAT_INVALIDE', 'Cette tâche ne peut plus être annulée.', 409);
     }
 
-    // Après acceptation.
-    if (estTravailleur) {
-      // Travailleur annule : remboursement intégral au client.
-      await credit(tache.client_id, tache.id, 'remboursement', budget, `TACHE-${tache.id}`);
-      await db.prepare(
-        "UPDATE taches SET statut = 'annulee', statut_paiement = 'rembourse', montant_bloque = 0 WHERE id = ?"
-      ).run(tache.id);
+    const refund = async (destinataire, montant, type, cle) => {
+      if (montant <= 0) return;
+      await ledger({
+        userId: destinataire, taskId: tache.id, type, montant,
+        compteDebit: `sequestre:tache:${tache.id}`, compteCredit: `portefeuille:user:${destinataire}`,
+        cle, motif: `Remboursement mission #${tache.id}`, sens: 'credit',
+      });
+    };
+
+    await transition({ tache, action: 'annuler', acteur: { id: userId, role } });
+
+    // Travailleur annule ou client annule avant acceptation : remboursement intégral.
+    if (estTravailleur || tache.statut === 'en_attente' || !tache.travailleur_id) {
+      await refund(tache.client_id, budget, 'REFUND_CLIENT', `annuler:tache:${tache.id}:client`);
       return { rembourse: budget, travailleur: 0 };
     }
 
     // Client annule après acceptation : frais pour le travailleur, reste remboursé.
-    const frais = Math.floor((budget * config.fraisAnnulationPct) / 100);
+    const pctFrais = Number.isInteger(tache.annulation_pct)
+      ? tache.annulation_pct
+      : config.fraisAnnulationPct;
+    const frais = commissionPour(budget, pctFrais);
     const rembourse = budget - frais;
-    if (frais > 0) await credit(tache.travailleur_id, tache.id, 'frais_annulation', frais, `TACHE-${tache.id}`);
-    await credit(tache.client_id, tache.id, 'remboursement', rembourse, `TACHE-${tache.id}`);
-    await db.prepare(
-      "UPDATE taches SET statut = 'annulee', statut_paiement = 'rembourse', montant_bloque = 0 WHERE id = ?"
-    ).run(tache.id);
+    if (frais > 0) {
+      await ledger({
+        userId: tache.travailleur_id, taskId: tache.id, type: 'SPLIT_LITIGATION',
+        montant: frais, compteDebit: `sequestre:tache:${tache.id}`,
+        compteCredit: `portefeuille:user:${tache.travailleur_id}`,
+        cle: `annuler:tache:${tache.id}:frais`, motif: `Frais annulation mission #${tache.id}`,
+        sens: 'credit',
+      });
+    }
+    await refund(tache.client_id, rembourse, 'REFUND_CLIENT', `annuler:tache:${tache.id}:client`);
     return { rembourse, travailleur: frais };
   });
   if (autrui) {
@@ -421,9 +498,7 @@ export async function ouvrirLitige({ userId, tacheId, motif }) {
     const info = await db
       .prepare('INSERT INTO litiges (tache_id, ouvert_par, motif) VALUES (?, ?, ?)')
       .run(tacheId, userId, motif || '');
-    await db.prepare(
-      "UPDATE taches SET statut = 'litige', statut_paiement = 'litige' WHERE id = ?"
-    ).run(tacheId);
+    await transition({ tache, action: 'litige', acteur: { id: userId, role: tache.client_id === userId ? 'client' : 'travailleur' } });
     return { litige_id: info.lastInsertRowid };
   });
   if (autrui) {
@@ -437,7 +512,7 @@ export async function ouvrirLitige({ userId, tacheId, motif }) {
   return result;
 }
 
-export async function trancherLitige({ litigeId, decision }) {
+export async function trancherLitige({ litigeId, decision, adminId = null }) {
   if (!['rembourser', 'liberer', 'partager'].includes(decision)) {
     fail('DECISION_INVALIDE', 'Décision invalide.');
   }
@@ -457,31 +532,53 @@ export async function trancherLitige({ litigeId, decision }) {
     titre = tache.titre;
     const budget = tache.montant_bloque;
     const plateforme = await qPlatform();
+    const pct = pctTache(tache);
 
+    const creditLedger = async (userId, montant, type, cle) => {
+      if (montant <= 0 || !userId) return;
+      try {
+        await ledger({
+          userId, taskId: tache.id, type, montant,
+          compteDebit: `sequestre:tache:${tache.id}`, compteCredit: `portefeuille:user:${userId}`,
+          cle, motif: `Litige #${litige.id} mission #${tache.id}`, sens: 'credit',
+        });
+      } catch (e) { if (e?.code !== 'DEJA_APPLIQUE') throw e; }
+    };
+
+    let cible;
     if (decision === 'rembourser') {
-      await credit(tache.client_id, tache.id, 'remboursement', budget, `LITIGE-${litige.id}`);
-      await db.prepare(
-        "UPDATE taches SET statut = 'annulee', statut_paiement = 'rembourse', montant_bloque = 0 WHERE id = ?"
-      ).run(tache.id);
+      await creditLedger(tache.client_id, budget, 'REFUND_CLIENT', `litige:${litige.id}:client`);
+      cible = { statut: 'annulee', statutPaiement: 'rembourse', montantBloque: 0 };
     } else if (decision === 'liberer') {
-      const commission = Math.floor((budget * config.commissionPct) / 100);
+      const commission = commissionPour(budget, pct);
       const net = budget - commission;
-      if (plateforme) await credit(plateforme.id, tache.id, 'commission', commission, `LITIGE-${litige.id}`);
-      if (tache.travailleur_id) await credit(tache.travailleur_id, tache.id, 'liberation', net, `LITIGE-${litige.id}`);
-      await db.prepare(
-        "UPDATE taches SET statut = 'terminee', statut_paiement = 'libere', montant_bloque = 0 WHERE id = ?"
-      ).run(tache.id);
+      if (plateforme && commission > 0) {
+        try {
+          await ledger({
+            userId: plateforme.id, taskId: tache.id, type: 'RELEASE_TO_WORKER',
+            montant: commission, compteDebit: `sequestre:tache:${tache.id}`,
+            compteCredit: 'plateforme:commissions', cle: `litige:${litige.id}:commission`,
+            motif: `Commission litige #${litige.id}`, sens: 'credit',
+          });
+        } catch (e) { if (e?.code !== 'DEJA_APPLIQUE') throw e; }
+      }
+      await creditLedger(tache.travailleur_id, net, 'RELEASE_TO_WORKER', `litige:${litige.id}:net`);
+      cible = { statut: 'terminee', statutPaiement: 'libere', montantBloque: 0 };
     } else {
       // partager : 50 / 50, sans commission.
       const part = Math.floor(budget / 2);
       const reste = budget - part;
-      if (tache.travailleur_id) await credit(tache.travailleur_id, tache.id, 'liberation', part, `LITIGE-${litige.id}`);
-      await credit(tache.client_id, tache.id, 'remboursement', reste, `LITIGE-${litige.id}`);
-      await db.prepare(
-        "UPDATE taches SET statut = 'terminee', statut_paiement = 'libere', montant_bloque = 0 WHERE id = ?"
-      ).run(tache.id);
+      await creditLedger(tache.travailleur_id, part, 'SPLIT_LITIGATION', `litige:${litige.id}:worker`);
+      await creditLedger(tache.client_id, reste, 'SPLIT_LITIGATION', `litige:${litige.id}:client`);
+      cible = { statut: 'terminee', statutPaiement: 'libere', montantBloque: 0 };
     }
 
+    await transition({
+      tache, action: 'trancherLitige',
+      acteur: { id: adminId, role: 'admin' },
+      toOverride: cible,
+      details: JSON.stringify({ decision, litige_id: litige.id }),
+    });
     await db.prepare(
       "UPDATE litiges SET statut = 'tranche', decision = ? WHERE id = ?"
     ).run(decision, litige.id);
@@ -519,6 +616,9 @@ export async function autoValidation() {
       await tx(async () => {
         const fresh = await qTache(tache.id);
         if (fresh && fresh.statut === 'a_valider' && fresh.statut_paiement === 'bloque') {
+          await transition({
+            tache: fresh, action: 'valider', acteur: { id: null, role: 'system' },
+          });
           await libererFonds(fresh);
         }
       });

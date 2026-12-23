@@ -297,6 +297,41 @@ CREATE TABLE IF NOT EXISTS notifications (
   FOREIGN KEY (utilisateur_id) REFERENCES utilisateurs(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS wallet_transactions (
+  id               INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id          INTEGER NOT NULL,
+  task_id          INTEGER,
+  type             TEXT NOT NULL CHECK(type IN (
+                     'DEPOSIT_HOLD', 'RELEASE_TO_WORKER',
+                     'REFUND_CLIENT', 'SPLIT_LITIGATION', 'ADJUSTMENT')),
+  amount_fcfa      INTEGER NOT NULL CHECK(amount_fcfa > 0),
+  compte_debit     TEXT NOT NULL,
+  compte_credit    TEXT NOT NULL,
+  balance_before   INTEGER NOT NULL,
+  balance_after    INTEGER NOT NULL,
+  idempotency_key  TEXT NOT NULL UNIQUE,
+  motif            TEXT,
+  created_at       TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (user_id) REFERENCES utilisateurs(id)
+);
+CREATE INDEX IF NOT EXISTS idx_wallet_tx_user  ON wallet_transactions(user_id, id);
+-- Immuabilité : aucune route n'exécute UPDATE/DELETE sur wallet_transactions
+-- (règle applicative — le splitter exec() ne supporte pas les triggers BEGIN…END).
+CREATE INDEX IF NOT EXISTS idx_wallet_tx_tache ON wallet_transactions(task_id);
+
+CREATE TABLE IF NOT EXISTS task_events (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  task_id    INTEGER NOT NULL,
+  from_state TEXT,
+  to_state   TEXT NOT NULL,
+  action     TEXT NOT NULL,
+  actor_id   INTEGER,
+  details    TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (task_id) REFERENCES taches(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_task_events_task ON task_events(task_id, id);
+
 CREATE TABLE IF NOT EXISTS audit_log (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   admin_id    INTEGER NOT NULL,
@@ -685,6 +720,14 @@ export function initDb() {
         }
         if (!ucols.includes('justificatif')) {
           await db.exec('ALTER TABLE utilisateurs ADD COLUMN justificatif TEXT');
+        }
+      }
+
+      // taches.commission_pct : taux de commission figé à la publication.
+      {
+        const tcols2 = await columnNames('taches');
+        if (!tcols2.includes('commission_pct')) {
+          await db.exec('ALTER TABLE taches ADD COLUMN commission_pct INTEGER');
         }
       }
 

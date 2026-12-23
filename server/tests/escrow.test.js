@@ -149,12 +149,15 @@ test('cycle complet + double validation idempotente', async () => {
   assert.equal(await signedSum(worker), await getSolde(worker));
   assert.equal(await signedSum(client), await getSolde(client));
 
-  // Double validation -> refus, pas de nouveau paiement.
-  await assert.rejects(
-    () => escrow.valider({ clientId: client, tacheId: id }),
-    (e) => e.code === 'DEJA_VALIDE'
-  );
+  // Retry après succès : renvoie le résultat initial, aucune écriture en double.
+  const walletAvant = (await db.prepare('SELECT COUNT(*) AS n FROM wallet_transactions').get()).n;
+  const r2 = await escrow.valider({ clientId: client, tacheId: id });
+  assert.equal(r2.deja_valide, true);
   assert.equal(await getSolde(worker), 18000);
+  assert.equal(
+    (await db.prepare('SELECT COUNT(*) AS n FROM wallet_transactions').get()).n,
+    walletAvant
+  );
 });
 
 test('fin de tâche refusée sans photo de preuve', async () => {

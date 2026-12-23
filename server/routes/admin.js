@@ -73,7 +73,7 @@ router.get('/litiges', async (req, res) => {
 // POST /api/admin/litiges/:id/trancher — { decision: 'rembourser' | 'liberer' | 'partager' }
 router.post('/litiges/:id/trancher', async (req, res) =>
   handleAsync(res, async () => {
-    await escrow.trancherLitige({ litigeId: req.params.id, decision: req.body.decision });
+    await escrow.trancherLitige({ litigeId: req.params.id, decision: req.body.decision, adminId: req.user.id });
     await audit(req.user.id, 'litige_trancher', `litige:${req.params.id}`, req.body.decision);
   })
 );
