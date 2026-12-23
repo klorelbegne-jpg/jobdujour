@@ -177,6 +177,22 @@ export default function TaskDetail() {
           </div>
 
           {/* Description */}
+          {/* Photos du job fournies par le client */}
+          {Array.isArray(tache.photos) && tache.photos.length > 0 && (
+            <div>
+              <h2 className="mb-2 font-mono text-[11px] uppercase tracking-[0.18em] text-slate-400 dark:text-slate-500">
+                Photos du job
+              </h2>
+              <div className="grid grid-cols-3 gap-2">
+                {tache.photos.map((src, i) => (
+                  <a key={i} href={src} target="_blank" rel="noreferrer" className="group relative aspect-square overflow-hidden rounded-xl border border-slate-200 dark:border-ink-700">
+                    <img src={src} alt={`Photo du job ${i + 1}`} className="h-full w-full object-cover transition-transform group-hover:scale-105" loading="lazy" />
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div>
             <h2 className="mb-2 font-mono text-[11px] uppercase tracking-[0.18em] text-slate-400 dark:text-slate-500">
               Description

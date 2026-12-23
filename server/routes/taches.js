@@ -72,6 +72,8 @@ router.get('/', async (req, res) => {
   }
   sql += ' ORDER BY t.date_tache ASC, t.heure ASC LIMIT 200';
   let rows = await db.prepare(sql).all(...params);
+  // Les photos (data URLs lourdes) ne sont pas utiles dans la liste de browse.
+  for (const r of rows) delete r.photos;
 
   // Géolocalisation : distance pour chaque tâche, filtre "près de moi",
   // tri par proximité sur demande.
@@ -112,8 +114,19 @@ router.get('/client/mes-taches', requireRole('client'), async (req, res) => {
        ORDER BY t.id DESC`
     )
     .all(req.user.id);
+  for (const r of rows) r.photos = parsePhotos(r.photos);
   res.json(rows);
 });
+
+function parsePhotos(raw) {
+  if (!raw) return [];
+  try {
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr : [];
+  } catch {
+    return [];
+  }
+}
 
 // GET /api/taches/travailleur/candidatures — candidatures du travailleur connecté
 router.get('/travailleur/candidatures', requireRole('travailleur'), async (req, res) => {
@@ -315,6 +328,7 @@ router.get('/:id', async (req, res) => {
     tache.client_id === req.user.id ||
     tache.travailleur_id === req.user.id;
   if (!peutVoirTel) delete tache.client_tel;
+  tache.photos = parsePhotos(tache.photos);
   avecDistance([tache], await qUser.get(req.user.id));
   if (req.user.role === 'travailleur') {
     const cand = await db

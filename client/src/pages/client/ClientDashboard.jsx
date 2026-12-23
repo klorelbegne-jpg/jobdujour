@@ -182,6 +182,17 @@ export default function ClientDashboard() {
                     </div>
                   </div>
 
+                  {/* Photos jointes à la publication */}
+                  {Array.isArray(t.photos) && t.photos.length > 0 && (
+                    <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+                      {t.photos.map((src, i) => (
+                        <a key={i} href={src} target="_blank" rel="noreferrer" className="block h-16 w-16 shrink-0 overflow-hidden rounded-lg border border-slate-200 dark:border-ink-700">
+                          <img src={src} alt={`Photo ${i + 1}`} className="h-full w-full object-cover" loading="lazy" />
+                        </a>
+                      ))}
+                    </div>
+                  )}
+
                   {t.statut === 'litige' && (
                     <p className="mt-3 flex items-center gap-1.5 rounded-lg bg-red-50 dark:bg-red-500/10 px-3 py-2 text-sm font-medium text-red-700 dark:text-red-400">
                       <Icon name="alert" size={16} /> Litige en cours — fonds bloqués.

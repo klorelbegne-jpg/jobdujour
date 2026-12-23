@@ -202,6 +202,22 @@ export async function publierAvecBlocage({ clientId, data }) {
   const heure = clean(data.heure, 5);
   const whatsapp = clean(data.whatsapp, 20);
 
+  // Photos de la mission : obligatoires, 1 à 3 images (data URL redimensionnées
+  // côté client, ~400 Ko max chacune).
+  const photos = Array.isArray(data.photos) ? data.photos : [];
+  const photosOk = photos.filter(
+    (p) => typeof p === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(p) && p.length <= 900_000
+  );
+  if (photosOk.length === 0) {
+    fail('PHOTO_MANQUANTE', 'Ajoute au moins une photo du travail à réaliser.');
+  }
+  if (photosOk.length !== photos.length) {
+    fail('PHOTO_INVALIDE', 'Une des photos est invalide ou trop lourde (max 3 photos).');
+  }
+  if (photosOk.length > 3) {
+    fail('PHOTO_INVALIDE', 'Maximum 3 photos par tâche.');
+  }
+
   if (!titre || !categorie) fail('CHAMPS_MANQUANTS', 'Titre et catégorie obligatoires.');
   if (!isPosInt(budget)) fail('MONTANT_INVALIDE', 'Le budget doit être un entier positif.');
   if (budget > config.budgetMax) {
@@ -240,8 +256,8 @@ export async function publierAvecBlocage({ clientId, data }) {
       .prepare(
         `INSERT INTO taches
            (client_id, titre, categorie, description, quartier, date_tache, heure, budget, whatsapp,
-            statut, montant_bloque, statut_paiement, latitude, longitude)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'en_attente', ?, 'bloque', ?, ?)`
+            statut, montant_bloque, statut_paiement, latitude, longitude, photos)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'en_attente', ?, 'bloque', ?, ?, ?)`
       )
       .run(
         clientId,
@@ -255,7 +271,8 @@ export async function publierAvecBlocage({ clientId, data }) {
         whatsapp,
         budget,
         latitude,
-        longitude
+        longitude,
+        JSON.stringify(photosOk)
       );
     const tacheId = info.lastInsertRowid;
     await debit(clientId, tacheId, 'blocage', budget, `TACHE-${tacheId}`);

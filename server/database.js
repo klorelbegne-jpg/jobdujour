@@ -154,6 +154,7 @@ CREATE TABLE IF NOT EXISTS taches (
   travailleur_id INTEGER,
   latitude      REAL,
   longitude     REAL,
+  photos        TEXT,
   FOREIGN KEY (client_id) REFERENCES utilisateurs(id) ON DELETE CASCADE,
   FOREIGN KEY (travailleur_id) REFERENCES utilisateurs(id) ON DELETE SET NULL
 );
@@ -658,6 +659,9 @@ export function initDb() {
         if (!tcols.includes('longitude')) {
           await db.exec('ALTER TABLE taches ADD COLUMN longitude REAL');
         }
+        if (!tcols.includes('photos')) {
+          await db.exec('ALTER TABLE taches ADD COLUMN photos TEXT');
+        }
       }
       await db.exec('CREATE INDEX IF NOT EXISTS idx_taches_position ON taches(latitude, longitude)');
 
@@ -686,6 +690,7 @@ export function initDb() {
             travailleur_id INTEGER,
             latitude      REAL,
             longitude     REAL,
+            photos        TEXT,
             FOREIGN KEY (client_id) REFERENCES utilisateurs(id) ON DELETE CASCADE,
             FOREIGN KEY (travailleur_id) REFERENCES utilisateurs(id) ON DELETE SET NULL
           )

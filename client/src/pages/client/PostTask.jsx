@@ -4,6 +4,7 @@ import { api } from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { formatFCFA } from '../../format';
 import { Button, Field, ErrorBanner, PageHeader, Icon } from '../../components/ui';
+import { resizeImage } from '../../components/PhotoUpload';
 
 const CATEGORIES = [
   'Ménage', 'Plomberie', 'Électricité', 'Jardinage', 'Maçonnerie',
@@ -27,17 +28,40 @@ export default function PostTask() {
     budget: '',
     whatsapp: '',
   });
+  const [photos, setPhotos] = useState([]); // data URLs, 1–3 obligatoires
+  const [photoBusy, setPhotoBusy] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
+  const pickPhotos = async (e) => {
+    const files = Array.from(e.target.files || []).slice(0, 3 - photos.length);
+    e.target.value = '';
+    if (!files.length) return;
+    setError('');
+    setPhotoBusy(true);
+    try {
+      const ajouts = [];
+      for (const f of files) ajouts.push(await resizeImage(f, 640));
+      setPhotos((prev) => [...prev, ...ajouts].slice(0, 3));
+    } catch {
+      setError('Impossible de lire une image.');
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
 
   const submit = async (e) => {
     e.preventDefault();
     setError('');
+    if (photos.length === 0) {
+      setError('Ajoute au moins une photo du travail à réaliser.');
+      return;
+    }
     setLoading(true);
     try {
       await api('/taches', {
         method: 'POST',
-        body: JSON.stringify({ ...form, budget: Number(form.budget), ...(geo || {}) }),
+        body: JSON.stringify({ ...form, budget: Number(form.budget), photos, ...(geo || {}) }),
       });
       await refreshUser?.();
       navigate('/client/tableau');
@@ -132,6 +156,47 @@ export default function PostTask() {
               className="input resize-y"
             />
           </Field>
+        </div>
+
+        {/* Photos du job — obligatoires (aident les travailleurs à cerner la mission) */}
+        <div className="card space-y-4 p-6">
+          <SectionTitle icon="camera" title="Photos du job" />
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            Montre le lieu ou le matériel concerné — au moins <strong>1 photo</strong>, 3 max.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            {photos.map((p, i) => (
+              <div key={i} className="group relative h-24 w-24 overflow-hidden rounded-xl border border-slate-200 dark:border-ink-700">
+                <img src={p} alt={`Photo ${i + 1}`} className="h-full w-full object-cover" />
+                <button
+                  type="button"
+                  onClick={() => setPhotos((prev) => prev.filter((_, j) => j !== i))}
+                  aria-label="Retirer la photo"
+                  className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-white opacity-0 transition-opacity group-hover:opacity-100"
+                >
+                  <Icon name="x" size={14} />
+                </button>
+              </div>
+            ))}
+            {photos.length < 3 && (
+              <label
+                className={`flex h-24 w-24 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed text-slate-400 transition-colors hover:border-brand-400 hover:text-brand-600 dark:hover:text-brand-300 ${
+                  photos.length === 0 ? 'border-orange-300 bg-orange-50/60 dark:bg-orange-500/10' : 'border-slate-200 dark:border-ink-600'
+                }`}
+              >
+                <Icon name={photoBusy ? 'loader' : 'camera'} size={22} className={photoBusy ? 'animate-spin' : ''} />
+                <span className="text-[10px] font-semibold uppercase tracking-wide">
+                  {photoBusy ? '…' : photos.length === 0 ? 'Requis' : 'Ajouter'}
+                </span>
+                <input type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden" onChange={pickPhotos} disabled={photoBusy} />
+              </label>
+            )}
+          </div>
+          {photos.length === 0 && (
+            <p className="text-xs font-medium text-orange-600 dark:text-orange-400">
+              * Photos obligatoires pour publier.
+            </p>
+          )}
         </div>
 
         <div className="card space-y-5 p-6">
