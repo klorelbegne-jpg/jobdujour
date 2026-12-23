@@ -72,7 +72,7 @@ export default function Login() {
           <img
             src={LOGO}
             alt="Job du Jour"
-            className="h-[180px] w-[180px] animate-scale-in object-contain"
+            className="h-24 w-24 animate-scale-in rounded-2xl object-cover shadow-card ring-1 ring-ink-200/60 dark:ring-ink-600"
             draggable="false"
           />
           <p className="mt-2 font-display text-base font-semibold text-slate-700 dark:text-slate-300">{SLOGAN}</p>

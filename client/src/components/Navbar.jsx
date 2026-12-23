@@ -13,6 +13,13 @@ export default function Navbar() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [dark, setDark] = useState(() => getTheme() === 'dark');
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
   useEffect(() => {
     const obs = new MutationObserver(() => setDark(document.documentElement.classList.contains('dark')));
     obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
@@ -29,7 +36,9 @@ export default function Navbar() {
     }`;
 
   return (
-    <header className="sticky top-0 z-40 border-b border-outline-variant/60 dark:border-ink-600/60 bg-surface-container-lowest/95 dark:bg-ink-800/95 backdrop-blur-md">
+    <header className={`sticky top-0 z-40 border-b bg-surface-container-lowest/95 dark:bg-ink-800/95 backdrop-blur-md transition-shadow duration-300 ${
+      scrolled ? 'border-outline-variant/60 dark:border-ink-600 shadow-[0_4px_24px_rgba(15,23,42,0.08)]' : 'border-transparent'
+    }`}>
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4">
         <Link to="/" className="flex shrink-0 items-center gap-2.5" aria-label="Job du Jour — accueil">
           <img

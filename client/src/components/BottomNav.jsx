@@ -51,7 +51,7 @@ export default function BottomNav() {
   return (
     <nav
       aria-label="Navigation mobile"
-      className="fixed bottom-0 left-1/2 z-40 w-full max-w-6xl -translate-x-1/2 border-t border-outline-variant dark:border-ink-600 bg-surface-container-lowest/95 dark:bg-ink-800/95 px-2 py-1 backdrop-blur-md md:hidden"
+      className="fixed bottom-0 left-1/2 z-40 w-full max-w-6xl -translate-x-1/2 border-t border-outline-variant dark:border-ink-600 bg-surface-container-lowest/95 dark:bg-ink-800/95 px-2 pb-[env(safe-area-inset-bottom)] pt-1 shadow-[0_-4px_20px_rgba(15,23,42,0.06)] backdrop-blur-md md:hidden"
     >
       <ul className="grid grid-cols-4 items-center">
         <li>{item('/', 'home', 'Accueil', true)}</li>
