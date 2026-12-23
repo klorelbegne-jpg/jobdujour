@@ -204,3 +204,34 @@ test('UPDATE conditionnel : deux connexions, un seul gagnant', async () => {
   const gagnes = [r1, r2].filter((r) => (r.rowsAffected ?? r.affectedRows ?? 0) > 0).length;
   assert.equal(gagnes, 1, 'un seul UPDATE conditionnel doit réussir');
 });
+
+test('annulation client refusée après déclaration de fin (litige à la place)', async () => {
+  const client = await makeUser('client', 50000);
+  const worker = await makeUser('travailleur');
+  const id = await missionAFin(client, worker);
+  await assert.rejects(
+    () => escrow.annuler({ userId: client, role: 'client', tacheId: id }),
+    (e) => e.status === 409
+  );
+  const t = await getTache(id);
+  assert.equal(t.statut, 'a_valider');
+  // Le litige reste possible à ce stade.
+  const r = await escrow.ouvrirLitige({ userId: client, tacheId: id, motif: 'désaccord' });
+  assert.ok(r.litige_id);
+  await coherenceSolde([client, worker]);
+});
+
+test('annulation travailleur : remboursement 100 % client + motif enregistré', async () => {
+  const client = await makeUser('client', 50000);
+  const worker = await makeUser('travailleur');
+  const { id } = await publier(client);
+  await db.prepare("INSERT INTO candidatures (tache_id, travailleur_id, statut) VALUES (?, ?, 'en_attente')").run(id, worker);
+  await db.prepare("UPDATE candidatures SET statut = 'acceptee' WHERE tache_id = ? AND travailleur_id = ?").run(id, worker);
+  await db.prepare("UPDATE taches SET statut = 'en_cours', travailleur_id = ? WHERE id = ?").run(worker, id);
+  const r = await escrow.annuler({ userId: worker, role: 'travailleur', tacheId: id, motif: 'empêchement' });
+  assert.equal(r.rembourse, 20000);
+  assert.equal(await getSolde(client), 50000);
+  const ev = await db.prepare("SELECT details FROM task_events WHERE task_id = ? AND action = 'annuler'").get(id);
+  assert.ok(ev?.details?.includes('empêchement'), 'motif enregistré dans task_events');
+  await coherenceSolde([client, worker]);
+});

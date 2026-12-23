@@ -412,7 +412,7 @@ export async function valider({ clientId, tacheId }) {
   return result;
 }
 
-export async function annuler({ userId, role, tacheId }) {
+export async function annuler({ userId, role, tacheId, motif = '' }) {
   let autrui = null;
   let titre = '';
   const result = await tx(async () => {
@@ -445,7 +445,10 @@ export async function annuler({ userId, role, tacheId }) {
       });
     };
 
-    await transition({ tache, action: 'annuler', acteur: { id: userId, role } });
+    await transition({
+      tache, action: 'annuler', acteur: { id: userId, role },
+      details: motif ? JSON.stringify({ motif: String(motif).slice(0, 300) }) : null,
+    });
 
     // Travailleur annule ou client annule avant acceptation : remboursement intégral.
     if (estTravailleur || tache.statut === 'en_attente' || !tache.travailleur_id) {

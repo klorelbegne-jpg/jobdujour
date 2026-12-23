@@ -315,7 +315,7 @@ router.post('/:id/valider', requireRole('client'), (req, res) =>
 // POST /api/taches/:id/annuler — annulation (client ou travailleur retenu)
 router.post('/:id/annuler', (req, res) =>
   handleAsync(res, () =>
-    escrow.annuler({ userId: req.user.id, role: req.user.role, tacheId: req.params.id })
+    escrow.annuler({ userId: req.user.id, role: req.user.role, tacheId: req.params.id, motif: req.body?.motif })
   )
 );
 
