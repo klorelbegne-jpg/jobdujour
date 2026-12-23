@@ -337,7 +337,7 @@ export async function publierAvecBlocage({ clientId, data }) {
       compteCredit: `sequestre:tache:${tacheId}`, cle: `hold:tache:${tacheId}`,
       motif: `Blocage fonds mission #${tacheId}`, sens: 'debit',
     });
-    return { id: tacheId, solde: (await qUser(clientId)).solde, montant_bloque: budget };
+    return { id: Number(tacheId), solde: (await qUser(clientId)).solde, montant_bloque: budget };
   });
   // Nouvelle mission visible par les travailleurs ayant la compétence correspondante.
   await notifierTravailleurs(categorie, result.id, {

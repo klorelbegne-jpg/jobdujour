@@ -6,6 +6,8 @@ import * as escrow from '../services/escrow.js';
 import { envoyerNotification } from '../services/whatsapp.js';
 import { notifier } from '../services/notifications.js';
 import { transition } from '../services/taskStateMachine.js';
+import { idempotent } from '../idempotence.js';
+import { schemas, valider } from '../validation.js';
 import { distanceKm, positionValide } from '../geo.js';
 
 const router = Router();
@@ -100,9 +102,11 @@ router.get('/', async (req, res) => {
 });
 
 // POST /api/taches — créer une tâche (client) + blocage atomique du budget
-router.post('/', requireRole('client'), (req, res) =>
-  handleAsync(res, () => escrow.publierAvecBlocage({ clientId: req.user.id, data: req.body }))
-);
+router.post('/', requireRole('client'), idempotent('taches:publier'), (req, res) => {
+  const data = valider(schemas.publier, req, res);
+  if (!data) return;
+  return handleAsync(res, () => escrow.publierAvecBlocage({ clientId: req.user.id, data }));
+});
 
 // GET /api/taches/client/mes-taches — tâches du client connecté
 router.get('/client/mes-taches', requireRole('client'), async (req, res) => {
@@ -150,7 +154,7 @@ router.get('/travailleur/candidatures', requireRole('travailleur'), async (req, 
 });
 
 // POST /api/taches/candidatures/:id/decision — accepter / refuser une candidature (client)
-router.post('/candidatures/:id/decision', requireRole('client'), async (req, res) => {
+router.post('/candidatures/:id/decision', requireRole('client'), idempotent('taches:decision'), async (req, res) => {
   const { statut } = req.body; // 'acceptee' | 'refusee'
   if (!['acceptee', 'refusee'].includes(statut)) {
     return res.status(400).json({ error: 'Statut invalide' });
@@ -267,7 +271,7 @@ router.get('/:id/candidatures', requireRole('client'), async (req, res) => {
 });
 
 // POST /api/taches/:id/postuler — postuler à une tâche (travailleur, une seule fois)
-router.post('/:id/postuler', requireRole('travailleur'), async (req, res) => {
+router.post('/:id/postuler', requireRole('travailleur'), idempotent('taches:postuler'), async (req, res) => {
   const tache = await db.prepare('SELECT * FROM taches WHERE id = ?').get(req.params.id);
   if (!tache) return res.status(404).json({ error: 'Tâche introuvable' });
   if (tache.statut !== 'en_attente') {
@@ -303,28 +307,32 @@ router.post('/:id/postuler', requireRole('travailleur'), async (req, res) => {
 });
 
 // POST /api/taches/:id/terminer — le travailleur retenu déclare avoir fini (-> a_valider)
-router.post('/:id/terminer', requireRole('travailleur'), (req, res) =>
+router.post('/:id/terminer', requireRole('travailleur'), idempotent('taches:terminer'), (req, res) =>
   handleAsync(res, () => escrow.declarerFin({ workerId: req.user.id, tacheId: req.params.id }))
 );
 
 // POST /api/taches/:id/valider — le client valide et paie (libération des fonds)
-router.post('/:id/valider', requireRole('client'), (req, res) =>
+router.post('/:id/valider', requireRole('client'), idempotent('taches:valider'), (req, res) =>
   handleAsync(res, () => escrow.valider({ clientId: req.user.id, tacheId: req.params.id }))
 );
 
 // POST /api/taches/:id/annuler — annulation (client ou travailleur retenu)
-router.post('/:id/annuler', (req, res) =>
-  handleAsync(res, () =>
-    escrow.annuler({ userId: req.user.id, role: req.user.role, tacheId: req.params.id, motif: req.body?.motif })
-  )
-);
+router.post('/:id/annuler', idempotent('taches:annuler'), (req, res) => {
+  const data = valider(schemas.annuler, req, res);
+  if (!data) return;
+  return handleAsync(res, () =>
+    escrow.annuler({ userId: req.user.id, role: req.user.role, tacheId: req.params.id, motif: data.motif })
+  );
+});
 
 // POST /api/taches/:id/litige — ouvrir un litige (client ou travailleur concerné)
-router.post('/:id/litige', (req, res) =>
-  handleAsync(res, () =>
-    escrow.ouvrirLitige({ userId: req.user.id, tacheId: req.params.id, motif: req.body.motif })
-  )
-);
+router.post('/:id/litige', idempotent('taches:litige'), (req, res) => {
+  const data = valider(schemas.litige, req, res);
+  if (!data) return;
+  return handleAsync(res, () =>
+    escrow.ouvrirLitige({ userId: req.user.id, tacheId: req.params.id, motif: data.motif })
+  );
+});
 
 // GET /api/taches/:id — détail d'une tâche (dernière route à paramètre)
 router.get('/:id', async (req, res) => {

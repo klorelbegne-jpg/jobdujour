@@ -5,6 +5,7 @@ import db from '../database.js';
 import { auth, JWT_SECRET } from '../middleware.js';
 import { cleanStr, normaliserTelephone } from '../utils.js';
 import { rateLimit } from '../ratelimit.js';
+import { schemas, valider } from '../validation.js';
 
 const router = Router();
 
@@ -46,16 +47,16 @@ const MOTS_DE_PASSE_BLOQUES = new Set([
 
 // POST /api/auth/register
 router.post('/register', authLimiter, async (req, res) => {
-  const nom = cleanStr(req.body?.nom, 50);
-  const prenom = cleanStr(req.body?.prenom, 50);
-  const telephone = normaliserTelephone(req.body?.telephone);
-  const ville = cleanStr(req.body?.ville, 60) || 'Yaoundé';
-  const quartier = cleanStr(req.body?.quartier, 60);
-  const mot_de_passe = typeof req.body?.mot_de_passe === 'string' ? req.body.mot_de_passe : '';
-  const role = req.body?.role;
-  const competences = Array.isArray(req.body?.competences)
-    ? req.body.competences.filter((c) => typeof c === 'string').slice(0, 50)
-    : [];
+  const v = valider(schemas.register, req, res);
+  if (!v) return;
+  const nom = cleanStr(v.nom, 50);
+  const prenom = cleanStr(v.prenom, 50);
+  const telephone = normaliserTelephone(v.telephone);
+  const ville = cleanStr(v.ville, 60) || 'Yaoundé';
+  const quartier = cleanStr(v.quartier, 60);
+  const mot_de_passe = v.mot_de_passe;
+  const role = v.role;
+  const competences = v.competences || [];
 
   if (!nom || !prenom || !telephone || !mot_de_passe || !role) {
     return res.status(400).json({ error: 'Champs obligatoires manquants' });
@@ -105,9 +106,11 @@ router.post('/register', authLimiter, async (req, res) => {
 
 // POST /api/auth/login
 router.post('/login', authLimiter, async (req, res) => {
-  const telephone = normaliserTelephone(req.body?.telephone);
-  const brut = typeof req.body?.telephone === 'string' ? req.body.telephone.trim() : '';
-  const mot_de_passe = typeof req.body?.mot_de_passe === 'string' ? req.body.mot_de_passe : '';
+  const v = valider(schemas.login, req, res);
+  if (!v) return;
+  const telephone = normaliserTelephone(v.telephone);
+  const brut = v.telephone.trim();
+  const mot_de_passe = v.mot_de_passe;
   if (!telephone || !mot_de_passe) {
     return res.status(400).json({ error: 'Téléphone et mot de passe requis' });
   }

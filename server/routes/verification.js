@@ -3,6 +3,7 @@ import db from '../database.js';
 import { auth, requireRole } from '../middleware.js';
 import { cleanStr } from '../utils.js';
 import { audit } from '../services/audit.js';
+import { schemas, valider } from '../validation.js';
 
 const router = Router();
 router.use(auth);
@@ -22,10 +23,9 @@ router.get('/', async (req, res) => {
 // POST /api/verification/demande — soumettre un justificatif (photo/data URL).
 // Le justificatif est conservé jusqu'à validation ou rejet admin.
 router.post('/demande', async (req, res) => {
-  const justificatif = typeof req.body?.justificatif === 'string' ? req.body.justificatif : '';
-  if (!justificatif.startsWith('data:image/') || justificatif.length > 3_000_000) {
-    return res.status(400).json({ error: 'Justificatif invalide (image requise, 3 Mo max).' });
-  }
+  const v = valider(schemas.verification, req, res);
+  if (!v) return;
+  const justificatif = v.justificatif;
   const u = await db.prepare('SELECT is_verified, justificatif FROM utilisateurs WHERE id = ?').get(req.user.id);
   if (u?.is_verified) {
     return res.status(400).json({ error: 'Ce compte est déjà vérifié.' });

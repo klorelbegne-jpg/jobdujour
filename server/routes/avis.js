@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import db from '../database.js';
+import { schemas, valider } from '../validation.js';
 import { auth, requireRole } from '../middleware.js';
 
 const router = Router();
@@ -26,8 +27,10 @@ router.get('/', auth, async (req, res) => {
 
 // POST /api/avis — noter un travailleur après une tâche terminée (client)
 router.post('/', auth, requireRole('client'), async (req, res) => {
-  const { tache_id, note, commentaire } = req.body;
-  const n = Number(note);
+  const v = valider(schemas.avis, req, res);
+  if (!v) return;
+  const { tache_id, commentaire } = v;
+  const n = v.note;
   if (!Number.isInteger(n) || n < 1 || n > 5) {
     return res.status(400).json({ error: 'La note doit être un entier entre 1 et 5' });
   }

@@ -3,6 +3,7 @@ import db from '../database.js';
 import { auth } from '../middleware.js';
 import { cleanStr } from '../utils.js';
 import { notifier } from '../services/notifications.js';
+import { schemas, valider } from '../validation.js';
 
 const router = Router();
 
@@ -10,9 +11,11 @@ const router = Router();
 // Le reviewer doit être le client OU le travailleur de la tâche ; le reviewee
 // est toujours l'autre partie. Une seule note par mission et par reviewer.
 router.post('/', auth, async (req, res) => {
-  const tacheId = Number(req.body?.tache_id);
-  const rating = Number(req.body?.rating);
-  const comment = cleanStr(req.body?.comment, 500) || '';
+  const v = valider(schemas.review, req, res);
+  if (!v) return;
+  const tacheId = v.tache_id;
+  const rating = v.rating;
+  const comment = cleanStr(v.comment, 500) || '';
   if (!Number.isInteger(tacheId) || !Number.isInteger(rating) || rating < 1 || rating > 5) {
     return res.status(400).json({ error: 'Données invalides (note de 1 à 5 requise)' });
   }

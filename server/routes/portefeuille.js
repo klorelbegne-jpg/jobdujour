@@ -3,6 +3,8 @@ import { auth, requireRole } from '../middleware.js';
 import { handleAsync } from '../http.js';
 import * as escrow from '../services/escrow.js';
 import * as paiement from '../services/paiement.js';
+import { idempotent } from '../idempotence.js';
+import { schemas, valider } from '../validation.js';
 
 const router = Router();
 router.use(auth);
@@ -47,27 +49,21 @@ router.get('/paiements/:reference/verifier', (req, res) =>
 );
 
 // POST /api/portefeuille/recharger — { montant, moyen, numero } (client)
-router.post('/recharger', requireRole('client'), (req, res) =>
-  handleAsync(res, async () =>
-    escrow.recharger({
-      clientId: req.user.id,
-      montant: Number(req.body.montant),
-      moyen: req.body.moyen,
-      numero: req.body.numero,
-    })
-  )
-);
+router.post('/recharger', requireRole('client'), idempotent('portefeuille:recharger'), (req, res) => {
+  const data = valider(schemas.recharge, req, res);
+  if (!data) return;
+  return handleAsync(res, async () =>
+    escrow.recharger({ clientId: req.user.id, montant: data.montant, moyen: data.moyen, numero: data.numero })
+  );
+});
 
 // POST /api/portefeuille/retrait — { montant, moyen, numero } (travailleur)
-router.post('/retrait', requireRole('travailleur'), (req, res) =>
-  handleAsync(res, async () =>
-    escrow.demanderRetrait({
-      workerId: req.user.id,
-      montant: Number(req.body.montant),
-      moyen: req.body.moyen,
-      numero: req.body.numero,
-    })
-  )
-);
+router.post('/retrait', requireRole('travailleur'), idempotent('portefeuille:retrait'), (req, res) => {
+  const data = valider(schemas.retrait, req, res);
+  if (!data) return;
+  return handleAsync(res, async () =>
+    escrow.demanderRetrait({ workerId: req.user.id, montant: data.montant, moyen: data.moyen, numero: data.numero })
+  );
+});
 
 export default router;

@@ -319,6 +319,20 @@ CREATE INDEX IF NOT EXISTS idx_wallet_tx_user  ON wallet_transactions(user_id, i
 -- (règle applicative — le splitter exec() ne supporte pas les triggers BEGIN…END).
 CREATE INDEX IF NOT EXISTS idx_wallet_tx_tache ON wallet_transactions(task_id);
 
+CREATE TABLE IF NOT EXISTS idempotency_keys (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id         INTEGER NOT NULL,
+  route           TEXT NOT NULL,
+  cle             TEXT NOT NULL,
+  empreinte       TEXT NOT NULL,
+  statut          TEXT NOT NULL DEFAULT 'en_cours'
+                  CHECK(statut IN ('en_cours', 'termine', 'echoue')),
+  response_status INTEGER,
+  response_body   TEXT,
+  created_at      TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(user_id, route, cle)
+);
+
 CREATE TABLE IF NOT EXISTS task_events (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   task_id    INTEGER NOT NULL,
