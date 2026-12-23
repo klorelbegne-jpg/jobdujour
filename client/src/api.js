@@ -22,11 +22,27 @@ export async function api(path, options = {}) {
   const token = getToken();
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
+  // Les réseaux mobiles coupent souvent en pleine requête : on retente
+  // une fois automatiquement avant d'afficher une erreur.
+  const fetchOnce = () => {
+    const ctrl = typeof AbortSignal !== 'undefined' && AbortSignal.timeout
+      ? AbortSignal.timeout(25000)
+      : undefined;
+    return fetch(`${API}${path}`, { ...options, headers, signal: ctrl });
+  };
+
   let res;
   try {
-    res = await fetch(`${API}${path}`, { ...options, headers });
-  } catch {
-    throw new Error(navigator.onLine ? 'Serveur injoignable' : 'Pas de connexion internet');
+    res = await fetchOnce();
+  } catch (e1) {
+    // 1re tentative échouée (réseau mobile instable) → pause + retry.
+    await new Promise((r) => setTimeout(r, 900));
+    try {
+      res = await fetchOnce();
+    } catch (e2) {
+      console.error('[api] échec réseau', path, e2);
+      throw new Error(navigator.onLine ? 'Serveur injoignable — vérifie ta connexion et réessaie' : 'Pas de connexion internet');
+    }
   }
 
   // Token expiré ou révoqué : on purge la session. Depuis une page protégée,
