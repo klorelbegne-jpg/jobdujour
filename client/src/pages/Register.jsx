@@ -11,6 +11,27 @@ const MOTS_DE_PASSE_BLOQUES = new Set([
   '111111', '000000', 'motdepasse', 'abcdef', '123456789',
 ]);
 
+
+// Force du mot de passe : 0-4 (longueur, casse, chiffre, symbole).
+function forceMotDePasse(pw) {
+  if (!pw) return { score: 0, label: '', couleur: 'bg-slate-200 dark:bg-ink-600' };
+  let score = 0;
+  if (pw.length >= 8) score++;
+  if (pw.length >= 12) score++;
+  if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) score++;
+  if (/\d/.test(pw)) score++;
+  if (/[^a-zA-Z0-9]/.test(pw)) score++;
+  score = Math.min(4, score);
+  const meta = [
+    { label: 'Très faible', couleur: 'bg-red-500' },
+    { label: 'Faible', couleur: 'bg-orange-500' },
+    { label: 'Moyen', couleur: 'bg-yellow-500' },
+    { label: 'Bon', couleur: 'bg-lime-500' },
+    { label: 'Excellent', couleur: 'bg-emerald-500' },
+  ][score];
+  return { score, ...meta };
+}
+
 export default function Register() {
   const { register } = useAuth();
   const navigate = useNavigate();
@@ -27,6 +48,7 @@ export default function Register() {
   const [selected, setSelected] = useState([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const force = forceMotDePasse(form.mot_de_passe);
 
   useEffect(() => {
     api('/competences').then(setAllCompetences).catch(() => {});
@@ -194,7 +216,26 @@ export default function Register() {
                 value={form.mot_de_passe}
                 onChange={(e) => setForm({ ...form, mot_de_passe: e.target.value })}
                 className="input"
+                aria-describedby="mdp-force"
               />
+              {form.mot_de_passe && (
+                <div id="mdp-force" className="mt-2">
+                  <div className="flex gap-1" role="img" aria-label={`Force : ${force.label}`}>
+                    {[0, 1, 2, 3].map((i) => (
+                      <span
+                        key={i}
+                        className={`h-1.5 flex-1 rounded-full transition-colors ${i < force.score ? force.couleur : 'bg-slate-200 dark:bg-ink-600'}`}
+                      />
+                    ))}
+                  </div>
+                  <p className="mt-1 text-xs font-medium text-slate-500 dark:text-slate-400">
+                    Mot de passe : <span className="font-bold">{force.label}</span>
+                    {MOTS_DE_PASSE_BLOQUES.has(form.mot_de_passe.toLowerCase()) && (
+                      <span className="ml-2 font-bold text-red-600 dark:text-red-400">— trop courant, choisis-en un autre</span>
+                    )}
+                  </p>
+                </div>
+              )}
             </Field>
           </div>
 

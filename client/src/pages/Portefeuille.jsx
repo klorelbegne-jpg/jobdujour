@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { useToast } from '../components/ui/Toast';
 import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { formatFCFA, TRANSACTION } from '../format';
@@ -29,6 +30,7 @@ const PAIEMENT_STATUT = {
 const MOYEN_LABEL = { orange_money: 'Orange Money', mtn_momo: 'MTN MoMo', especes: 'Espèces' };
 
 export default function Portefeuille() {
+  const toast = useToast();
   const { user, refreshUser } = useAuth();
   const isClient = user?.role === 'client';
   const [data, setData] = useState(null);
@@ -145,6 +147,7 @@ export default function Portefeuille() {
       } else {
         await load();
         await refreshUser?.();
+        toast(isClient ? 'Portefeuille rechargé.' : 'Retrait demandé — traitement en cours.');
       }
     } catch (e) {
       setError(e.message);

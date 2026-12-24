@@ -61,13 +61,15 @@ module.exports = {
         'on-error-container': '#410002',
       },
       fontFamily: {
-        sans: ['"Instrument Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-        display: ['"Instrument Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-        headline: ['"Instrument Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-        title: ['"Instrument Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-        label: ['"Instrument Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-        body: ['Alata', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-        mono: ['"Spline Sans Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+        // Polices système uniquement (perf + vie privée) : pas de téléchargement
+        // de polices web. Les icônes Material Symbols restent une police d'icônes.
+        sans: ['ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+        display: ['ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+        headline: ['ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+        title: ['ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+        label: ['ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+        body: ['ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+        mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace'],
       },
       fontSize: {
         'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],

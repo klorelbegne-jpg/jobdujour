@@ -8,7 +8,7 @@ router.use(auth, requireRole('travailleur'));
 // GET /api/travailleur/profil
 router.get('/profil', async (req, res) => {
   const u = await db
-    .prepare('SELECT id, nom, prenom, telephone, ville, quartier, photo, disponibilite, latitude, longitude, is_verified, verified_at FROM utilisateurs WHERE id = ?')
+    .prepare('SELECT id, nom, prenom, telephone, ville, quartier, photo, bio, disponibilite, latitude, longitude, is_verified, verified_at FROM utilisateurs WHERE id = ?')
     .get(req.user.id);
   const competences = await db
     .prepare(
@@ -30,8 +30,12 @@ router.get('/profil', async (req, res) => {
 
 // PUT /api/travailleur/profil
 router.put('/profil', async (req, res) => {
-  const { competences, disponibilite, photo } = req.body;
+  const { competences, disponibilite, photo, bio } = req.body;
 
+  if (typeof bio !== 'undefined') {
+    const value = typeof bio === 'string' ? bio.trim().slice(0, 500) : null;
+    await db.prepare('UPDATE utilisateurs SET bio = ? WHERE id = ?').run(value || null, req.user.id);
+  }
   if (typeof disponibilite !== 'undefined') {
     await db.prepare('UPDATE utilisateurs SET disponibilite = ? WHERE id = ?').run(disponibilite ? 1 : 0, req.user.id);
   }

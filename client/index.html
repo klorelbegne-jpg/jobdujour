@@ -15,8 +15,6 @@
     <link rel="icon" type="image/svg+xml" href="/assets/images/logo_job_du_jour_icon.svg" />
     <link rel="apple-touch-icon" href="/assets/images/icon-192.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <!-- Style critique inline : peint immédiatement le fond de la marque pour
          éviter tout flash de contenu non stylé avant le chargement du bundle
          CSS (le navigateur n'attend plus la feuille externe pour premier rendu). -->
@@ -28,14 +26,8 @@
         background-color: #f4f6fa;
       }
     </style>
-    <!-- Polices Stitch (Instrument Sans, Alata, Spline Sans Mono) + icônes Material Symbols.
-         Non bloquantes : chargées après le premier rendu (swap). -->
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700;800&family=Alata&family=Spline+Sans+Mono:wght@400;500;600;700&display=swap"
-      media="print"
-      onload="this.media='all'"
-    />
+    <!-- Icônes Material Symbols uniquement (polices de texte = système,
+         aucun téléchargement de police web → Lighthouse/poids réduits). -->
     <link
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block"
@@ -45,7 +37,7 @@
     <noscript>
       <link
         rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700;800&family=Alata&family=Spline+Sans+Mono:wght@400;500;600;700&family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
+        href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
       />
     </noscript>
     <title>Job du Jour — Trouve ton Job du Jour</title>

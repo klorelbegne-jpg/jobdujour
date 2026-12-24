@@ -270,7 +270,7 @@ export async function getPortefeuille(userId, page = 1, pageSize = 20) {
 
 // ======================= TÂCHES =======================
 
-export async function publierAvecBlocage({ clientId, data, idem = null }) {
+export async function publierAvecBlocage({ clientId, data, idem = null, assignation = null }) {
   const budget = Number(data.budget);
   const titre = clean(data.titre, 120);
   const categorie = clean(data.categorie, 60);
@@ -362,18 +362,75 @@ export async function publierAvecBlocage({ clientId, data, idem = null }) {
       motif: `Blocage fonds mission #${tacheId}`, sens: 'debit',
     });
     const res = { id: Number(tacheId), solde: (await qUser(clientId)).solde, montant_bloque: budget };
+    // Assignation directe à la création (republier avec le même travailleur) :
+    // état initial 'en_cours', pas une transition — écriture limitée à la tx de création.
+    if (assignation?.travailleurId) {
+      await db
+        .prepare("UPDATE taches SET travailleur_id = ?, statut = 'en_cours' WHERE id = ? AND statut = 'en_attente'")
+        .run(assignation.travailleurId, tacheId);
+      await db
+        .prepare("INSERT INTO candidatures (tache_id, travailleur_id, statut) VALUES (?, ?, 'acceptee')")
+        .run(tacheId, assignation.travailleurId);
+      res.assigne_a = assignation.travailleurId;
+    }
     // Clé d'idempotence + résultat dans la MÊME transaction que l'effet wallet :
     // un crash après commit rejoue la réponse, un échec avant commit ne laisse rien.
     await solderIdempotence(idem, res);
     return res;
   });
   // Nouvelle mission visible par les travailleurs ayant la compétence correspondante.
-  await notifierTravailleurs(categorie, result.id, {
-    titre: 'Nouvelle tâche disponible',
-    message: `« ${titre} » — ${quartier || 'Yaoundé'} — ${budget} FCFA.`,
-    lien: '/travailleur/taches',
-  });
+  // En cas d'assignation directe (republier), seul le travailleur choisi est notifié.
+  if (!assignation) {
+    await notifierTravailleurs(categorie, result.id, {
+      titre: 'Nouvelle tâche disponible',
+      message: `« ${titre} » — ${quartier || 'Yaoundé'} — ${budget} FCFA.`,
+      lien: '/travailleur/taches',
+    });
+  }
   return result;
+}
+
+// Republier une mission terminée avec le même travailleur : crée une nouvelle
+// tâche pré-remplie, fonds bloqués, travailleur directement assigné (pas de
+// nouvelle candidature). Économise le délai de sélection pour les clients
+// satisfaits de leur travailleur habituel.
+export async function republier({ clientId, tacheId, data = {}, idem = null }) {
+  const ancienne = await qTache(tacheId);
+  if (!ancienne) fail('TACHE_INTROUVABLE', 'Tâche introuvable', 404);
+  if (ancienne.client_id !== clientId) fail('NON_AUTORISE', 'Cette tâche ne vous appartient pas.', 403);
+  if (ancienne.statut !== 'terminee' || !ancienne.travailleur_id) {
+    fail('ETAT_INVALIDE', 'Seule une mission terminée peut être republiée.', 409);
+  }
+  const worker = await qUser(ancienne.travailleur_id);
+  if (!worker || worker.suspendu) fail('TRAVAILLEUR_INDISPONIBLE', 'Ce travailleur n\'est plus disponible.', 409);
+
+  let photos = [];
+  try { photos = JSON.parse(ancienne.photos || '[]'); } catch { photos = []; }
+  const merged = {
+    titre: clean(data.titre, 120) || ancienne.titre,
+    categorie: clean(data.categorie, 60) || ancienne.categorie,
+    description: clean(data.description, 2000) || ancienne.description,
+    quartier: clean(data.quartier, 60) || ancienne.quartier,
+    date_tache: clean(data.date_tache, 10) || '',
+    heure: clean(data.heure, 5) || '',
+    whatsapp: ancienne.whatsapp || '',
+    budget: Number.isInteger(Number(data.budget)) && Number(data.budget) > 0 ? Number(data.budget) : ancienne.budget,
+    photos: Array.isArray(data.photos) && data.photos.length ? data.photos : photos,
+    latitude: data.latitude ?? ancienne.latitude,
+    longitude: data.longitude ?? ancienne.longitude,
+  };
+
+  const result = await publierAvecBlocage({
+    clientId, data: merged, idem,
+    assignation: { travailleurId: ancienne.travailleur_id },
+  });
+  await notifier(ancienne.travailleur_id, {
+    type: 'republication',
+    titre: 'Nouvelle mission pour toi',
+    message: `« ${merged.titre} » — le client avec qui tu as travaillé te reconfie une nouvelle mission.`,
+    lien: '/travailleur/candidatures',
+  });
+  return { ...result, travailleur_id: ancienne.travailleur_id };
 }
 
 export async function declarerFin({ workerId, tacheId }) {
@@ -673,6 +730,7 @@ export default {
   listerPaiements,
   appliquerEffetPaiement,
   publierAvecBlocage,
+  republier,
   declarerFin,
   valider,
   annuler,

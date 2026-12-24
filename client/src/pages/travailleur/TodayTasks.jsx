@@ -5,7 +5,7 @@ import { useAuth } from '../../context/AuthContext';
 import TaskCard from '../../components/TaskCard';
 import TaskMap from '../../components/TaskMap';
 import { formatDistance } from '../../geo';
-import { EmptyState, ErrorBanner, PageHeader, Icon, SkeletonList, Badge } from '../../components/ui';
+import { EmptyState, ErrorBanner, PageHeader, Icon, SkeletonList, Badge, Button } from '../../components/ui';
 
 const CATEGORIES = [
   'Ménage', 'Plomberie', 'Électricité', 'Jardinage', 'Maçonnerie',
@@ -17,7 +17,10 @@ export default function TodayTasks() {
   const { user, refreshUser } = useAuth();
   const navigate = useNavigate();
   const [taches, setTaches] = useState([]);
-  const [filters, setFilters] = useState({ categorie: '', quartier: '', budgetMax: '', q: '', presDeMoi: false, tri: '' });
+  const [filters, setFilters] = useState({ categorie: '', quartier: '', budgetMax: '', q: '', date: '', presDeMoi: false, tri: '' });
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const PAGE_SIZE = 24;
   const [searchInput, setSearchInput] = useState('');
   const [showMap, setShowMap] = useState(true);
   const [loading, setLoading] = useState(true);
@@ -26,24 +29,50 @@ export default function TodayTasks() {
 
   const hasPosition = user?.latitude != null && user?.longitude != null;
 
+  const buildParams = useCallback((p) => {
+    const params = new URLSearchParams();
+    if (filters.categorie) params.set('categorie', filters.categorie);
+    if (filters.quartier) params.set('quartier', filters.quartier);
+    if (filters.budgetMax) params.set('budgetMax', filters.budgetMax);
+    if (filters.q) params.set('q', filters.q);
+    if (filters.date) params.set('date', filters.date);
+    if (filters.presDeMoi && hasPosition) params.set('pres_de_moi', '1');
+    if (filters.tri === 'distance' && hasPosition) params.set('tri', 'distance');
+    params.set('page', p);
+    params.set('pageSize', PAGE_SIZE);
+    return params;
+  }, [filters, hasPosition]);
+
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const params = new URLSearchParams();
-      if (filters.categorie) params.set('categorie', filters.categorie);
-      if (filters.quartier) params.set('quartier', filters.quartier);
-      if (filters.budgetMax) params.set('budgetMax', filters.budgetMax);
-      if (filters.q) params.set('q', filters.q);
-      if (filters.presDeMoi && hasPosition) params.set('pres_de_moi', '1');
-      if (filters.tri === 'distance' && hasPosition) params.set('tri', 'distance');
-      setTaches(await api(`/taches?${params.toString()}`));
+      const rows = await api(`/taches?${buildParams(1).toString()}`);
+      setTaches(Array.isArray(rows) ? rows : []);
+      setPage(1);
+      setHasMore(Array.isArray(rows) && rows.length === PAGE_SIZE);
     } catch (e) {
       setError(e.message);
     } finally {
       setLoading(false);
     }
-  }, [filters, hasPosition]);
+  }, [buildParams]);
+
+  const loadMore = async () => {
+    const next = page + 1;
+    setLoading(true);
+    try {
+      const rows = await api(`/taches?${buildParams(next).toString()}`);
+      const list = Array.isArray(rows) ? rows : [];
+      setTaches((prev) => [...prev, ...list]);
+      setPage(next);
+      setHasMore(list.length === PAGE_SIZE);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
     load();
@@ -120,7 +149,7 @@ export default function TodayTasks() {
       </form>
 
       {/* Barre de filtres */}
-      <div className="card mb-4 grid gap-3 p-4 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="card mb-4 grid gap-3 p-4 sm:grid-cols-3 lg:grid-cols-6">
         <div>
           <label className="mb-1.5 block font-mono text-[10px] uppercase tracking-wider text-slate-400 dark:text-slate-500">Catégorie</label>
           <select value={filters.categorie} onChange={(e) => setFilters({ ...filters, categorie: e.target.value })} className="input">
@@ -138,6 +167,14 @@ export default function TodayTasks() {
         <div>
           <label className="mb-1.5 block font-mono text-[10px] uppercase tracking-wider text-slate-400 dark:text-slate-500">Budget max</label>
           <input type="number" min="0" step="500" value={filters.budgetMax} onChange={(e) => setFilters({ ...filters, budgetMax: e.target.value })} placeholder="Sans limite" className="input font-mono" />
+        </div>
+        <div>
+          <label className="mb-1.5 block font-mono text-[10px] uppercase tracking-wider text-slate-400 dark:text-slate-500">Date</label>
+          <select value={filters.date} onChange={(e) => setFilters({ ...filters, date: e.target.value })} className="input">
+            <option value="">Toutes</option>
+            <option value="aujourdhui">Aujourd'hui</option>
+            <option value="demain">Demain</option>
+          </select>
         </div>
         <div>
           <label className="mb-1.5 block font-mono text-[10px] uppercase tracking-wider text-slate-400 dark:text-slate-500">Tri</label>
@@ -198,6 +235,13 @@ export default function TodayTasks() {
               <TaskCard key={t.id} tache={t} />
             ))}
           </div>
+          {hasMore && (
+            <div className="mt-6 text-center">
+              <Button variant="secondary" onClick={loadMore} disabled={loading}>
+                Voir plus de tâches
+              </Button>
+            </div>
+          )}
         </>
       )}
     </div>

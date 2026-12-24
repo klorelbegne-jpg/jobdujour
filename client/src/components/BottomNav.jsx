@@ -57,7 +57,7 @@ export default function BottomNav() {
         <li>{item('/', 'home', 'Accueil', true)}</li>
         <li>{item(tachesTo, tachesIcon, tachesLabel)}</li>
         {(user.role === 'client' || user.role === 'travailleur') && (
-          <li>{item('/portefeuille', 'account_balance_wallet', 'Portefeuille')}</li>
+          <li>{item('/messages', 'message', 'Messages')}</li>
         )}
         <li>{item(fourth.to, fourth.icon, fourth.label)}</li>
       </ul>

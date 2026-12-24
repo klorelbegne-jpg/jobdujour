@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
+import { useToast } from '../../components/ui/Toast';
 import { api } from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { formatFCFA, PAIEMENT, STATUT_TACHE } from '../../format';
@@ -28,6 +29,7 @@ const statutTone = {
 };
 
 export default function ClientDashboard() {
+  const toast = useToast();
   const { user, refreshUser } = useAuth();
   const [taches, setTaches] = useState([]);
   const [open, setOpen] = useState(null);
@@ -72,6 +74,7 @@ export default function ClientDashboard() {
         body: JSON.stringify({ statut }),
       });
       await load();
+      toast(statut === 'acceptee' ? 'Candidature acceptée — le travailleur est assigné.' : 'Candidature refusée.', statut === 'acceptee' ? 'succes' : 'info');
       if (open) {
         const list = await api(`/taches/${open}/candidatures`);
         setCandidatures((prev) => ({ ...prev, [open]: list }));
@@ -88,11 +91,27 @@ export default function ClientDashboard() {
     try {
       await api(`/taches/${confirm.tacheId}/${confirm.type}`, { method: 'POST' });
       setConfirm(null);
+      const msg = { valider: 'Mission validée — paiement libéré au travailleur.', annuler: 'Mission annulée.', litige: 'Litige ouvert — un médiateur va examiner.' };
+      toast(msg[confirm.type] || 'Action effectuée.');
       await load();
       await refreshUser?.();
     } catch (e) {
       setError(e.message);
       setConfirm(null);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const republier = async (t) => {
+    setBusy(true);
+    setError('');
+    try {
+      await api(`/taches/${t.id}/republier`, { method: 'POST', body: JSON.stringify({}) });
+      toast('Mission republiée — ' + (t.travailleur_prenom || 'le travailleur') + ' a été prévenu directement.');
+      await load();
+    } catch (e) {
+      setError(e.message);
     } finally {
       setBusy(false);
     }
@@ -206,9 +225,9 @@ export default function ClientDashboard() {
                         <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
                           Travailleur retenu
                         </p>
-                        <p className="truncate text-sm font-bold text-slate-900 dark:text-slate-100">
+                        <Link to={`/travailleur/${t.travailleur_id}`} className="block truncate text-sm font-bold text-slate-900 hover:text-brand-700 dark:text-slate-100 dark:hover:text-brand-300">
                           {t.travailleur_prenom} {t.travailleur_nom}
-                        </p>
+                        </Link>
                       </div>
                       {t.travailleur_tel && (
                         <a
@@ -276,6 +295,11 @@ export default function ClientDashboard() {
                           <Icon name="x" size={16} /> Annuler
                         </Button>
                       </>
+                    )}
+                    {t.statut === 'terminee' && t.travailleur_id && (
+                      <Button variant="secondary" size="sm" loading={busy} onClick={() => republier(t)}>
+                        <Icon name="tool" size={16} /> Republier avec le même travailleur
+                      </Button>
                     )}
                   </div>
                 </div>

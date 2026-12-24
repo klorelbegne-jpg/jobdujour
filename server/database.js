@@ -735,6 +735,9 @@ export function initDb() {
         if (!ucols.includes('justificatif')) {
           await db.exec('ALTER TABLE utilisateurs ADD COLUMN justificatif TEXT');
         }
+        if (!ucols.includes('bio')) {
+          await db.exec('ALTER TABLE utilisateurs ADD COLUMN bio TEXT');
+        }
       }
 
       // taches.commission_pct : taux de commission figé à la publication.

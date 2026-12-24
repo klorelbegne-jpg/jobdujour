@@ -17,7 +17,8 @@ const router = Router();
 router.get('/publiques', async (req, res) => {
   const { categorie, quartier, budgetMax } = req.query;
   let sql = `
-    SELECT t.id, t.titre, t.categorie, t.description, t.quartier, t.date_tache, t.heure, t.budget
+    SELECT t.id, t.titre, t.categorie, t.description, t.quartier, t.date_tache, t.heure, t.budget,
+           (SELECT COUNT(*) FROM candidatures c WHERE c.tache_id = t.id AND c.statut = 'en_attente') AS nb_candidatures
     FROM taches t
     WHERE t.statut = 'en_attente'`;
   const params = [];
@@ -29,6 +30,58 @@ router.get('/publiques', async (req, res) => {
   sql += ` ORDER BY CASE WHEN t.date_tache IS NULL OR t.date_tache >= date('now') THEN 0 ELSE 1 END,
              t.date_tache ASC, t.heure ASC LIMIT 24`;
   res.json(await db.prepare(sql).all(...params));
+});
+
+// GET /api/taches/travailleurs/:id/profil — profil public d'un travailleur.
+// Déclarée AVANT router.use(auth) : visible sans connexion. Aucun champ
+// sensible exposé (pas de téléphone, pas de mot de passe, pas de position
+// précise — seulement ville/quartier).
+router.get('/travailleurs/:id/profil', async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Identifiant invalide' });
+  const u = await db
+    .prepare(
+      `SELECT id, nom, prenom, photo, ville, quartier, bio, is_verified, verified_at, disponibilite
+       FROM utilisateurs WHERE id = ? AND role = 'travailleur' AND suspendu = 0`
+    )
+    .get(id);
+  if (!u) return res.status(404).json({ error: 'Travailleur introuvable' });
+
+  const competences = (
+    await db
+      .prepare(
+        `SELECT c.nom FROM competences c
+         JOIN travailleur_competences tc ON tc.competence_id = c.id
+         WHERE tc.travailleur_id = ? ORDER BY c.nom`
+      )
+      .all(id)
+  ).map((r) => r.nom);
+
+  // Note moyenne : avis (client→travailleur) + reviews bidirectionnels où il est noté.
+  const noteAvis = await db
+    .prepare('SELECT AVG(note) AS m, COUNT(*) AS n FROM avis WHERE travailleur_id = ?')
+    .get(id);
+  const noteRev = await db
+    .prepare('SELECT AVG(rating) AS m, COUNT(*) AS n FROM reviews WHERE reviewee_id = ?')
+    .get(id);
+  const totalNotes = (noteAvis.n || 0) + (noteRev.n || 0);
+  const noteMoyenne = totalNotes
+    ? Math.round((((noteAvis.m || 0) * (noteAvis.n || 0) + (noteRev.m || 0) * (noteRev.n || 0)) / totalNotes) * 10) / 10
+    : null;
+
+  const nbMissions = (
+    await db
+      .prepare("SELECT COUNT(*) AS n FROM taches WHERE travailleur_id = ? AND statut = 'terminee'")
+      .get(id)
+  ).n;
+
+  res.json({
+    ...u,
+    competences,
+    note_moyenne: noteMoyenne,
+    nb_avis: totalNotes,
+    nb_missions: nbMissions,
+  });
 });
 
 router.use(auth); // toutes les autres routes de tâches nécessitent une authentification
@@ -61,9 +114,10 @@ async function notify(userId, modele, variables = []) {
 
 // GET /api/taches — liste des tâches du jour (filtres catégorie / quartier / budget / recherche q)
 router.get('/', async (req, res) => {
-  const { categorie, quartier, budgetMax, q } = req.query;
+  const { categorie, quartier, budgetMax, q, date } = req.query;
   let sql = `
-    SELECT t.*, u.nom AS client_nom, u.prenom AS client_prenom
+    SELECT t.*, u.nom AS client_nom, u.prenom AS client_prenom,
+           (SELECT COUNT(*) FROM candidatures c WHERE c.tache_id = t.id AND c.statut = 'en_attente') AS nb_candidatures
     FROM taches t
     JOIN utilisateurs u ON u.id = t.client_id
     WHERE t.statut = 'en_attente'`;
@@ -71,14 +125,21 @@ router.get('/', async (req, res) => {
   if (categorie) { sql += ' AND t.categorie = ?'; params.push(categorie); }
   if (quartier) { sql += ' AND t.quartier = ?'; params.push(quartier); }
   if (budgetMax) { sql += ' AND t.budget <= ?'; params.push(Number(budgetMax)); }
+  if (date === 'aujourdhui') { sql += " AND t.date_tache = date('now')"; }
+  else if (date === 'demain') { sql += " AND t.date_tache = date('now', '+1 day')"; }
+  else if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) { sql += ' AND t.date_tache = ?'; params.push(date); }
   if (q && String(q).trim()) {
     sql += ' AND (t.titre LIKE ? OR t.description LIKE ?)';
     const like = `%${String(q).trim()}%`;
     params.push(like, like);
   }
   // À venir d'abord, expirées ensuite (badge « Expirée » côté client).
+  // Pagination : ?page=1&pageSize=24 (pageSize plafonné à 48).
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const pageSize = Math.min(48, Math.max(1, Number(req.query.pageSize) || 24));
   sql += ` ORDER BY CASE WHEN t.date_tache IS NULL OR t.date_tache >= date('now') THEN 0 ELSE 1 END,
-             t.date_tache ASC, t.heure ASC LIMIT 200`;
+             t.date_tache ASC, t.heure ASC LIMIT ? OFFSET ?`;
+  params.push(pageSize, (page - 1) * pageSize);
   let rows = await db.prepare(sql).all(...params);
   // Les photos (data URLs lourdes) ne sont pas utiles dans la liste de browse.
   for (const r of rows) delete r.photos;
@@ -329,6 +390,16 @@ router.post('/:id/annuler', idempotenceTransactionnelle('taches:annuler'), (req,
 });
 
 // POST /api/taches/:id/litige — ouvrir un litige (client ou travailleur concerné)
+// POST /api/taches/:id/republier — republier une mission terminée avec le même
+// travailleur (client). Corps optionnel : { titre, categorie, budget, date_tache, heure, photos }.
+router.post('/:id/republier', requireRole('client'), idempotenceTransactionnelle('taches:republier'), (req, res) => {
+  const data = valider(schemas.publierPartiel, req, res);
+  if (!data) return;
+  return handleAsync(res, () =>
+    escrow.republier({ clientId: req.user.id, tacheId: req.params.id, data, idem: req.idem })
+  );
+});
+
 router.post('/:id/litige', idempotent('taches:litige'), (req, res) => {
   const data = valider(schemas.litige, req, res);
   if (!data) return;

@@ -12,6 +12,7 @@ export default function Profile() {
   const [selected, setSelected] = useState([]);
   const [disponibilite, setDisponibilite] = useState(false);
   const [photo, setPhoto] = useState('');
+  const [bio, setBio] = useState('');
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
@@ -25,6 +26,7 @@ export default function Profile() {
       setSelected(p.competences.map((c) => c.nom));
       setDisponibilite(!!p.disponibilite);
       setPhoto(p.photo || '');
+      setBio(p.bio || '');
       try {
         setAvis(await api(`/avis?travailleur_id=${p.id}`));
       } catch {
@@ -51,7 +53,7 @@ export default function Profile() {
     try {
       await api('/travailleur/profil', {
         method: 'PUT',
-        body: JSON.stringify({ competences: selected, disponibilite, photo }),
+        body: JSON.stringify({ competences: selected, disponibilite, photo, bio }),
       });
       setMsg('Profil enregistré.');
       load();
@@ -228,6 +230,18 @@ export default function Profile() {
             </div>
           </div>
         </div>
+
+        <Field label="Bio" htmlFor="bio" hint="Présente-toi en quelques phrases — visible sur ton profil public.">
+          <textarea
+            id="bio"
+            rows={3}
+            maxLength={500}
+            value={bio}
+            onChange={(e) => setBio(e.target.value)}
+            className="input resize-none"
+            placeholder="Ex. : plombier à Biteng depuis 8 ans, disponible week-ends…"
+          />
+        </Field>
 
         <Field label="Photo (URL ou initiales)" htmlFor="photo">
           <input

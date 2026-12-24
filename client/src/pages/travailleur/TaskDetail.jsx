@@ -16,6 +16,7 @@ import {
 } from '../../components/ui';
 import PreuveUpload from '../../components/PreuveUpload';
 import PreuveGallery from '../../components/PreuveGallery';
+import { useToast } from '../../components/ui/Toast';
 
 // Avis travailleur → client après mission terminée (table reviews).
 function AvisClient({ tacheId, clientNom }) {
@@ -69,6 +70,7 @@ function AvisClient({ tacheId, clientNom }) {
 }
 
 export default function TaskDetail() {
+  const toast = useToast();
   const { id } = useParams();
   const { user } = useAuth();
   const [tache, setTache] = useState(null);
@@ -102,6 +104,7 @@ export default function TaskDetail() {
     try {
       await api(`/taches/${id}/postuler`, { method: 'POST' });
       setApplied(true);
+      toast('Candidature envoyée ! Le client va examiner ta candidature.');
     } catch (e) {
       setError(e.message);
     }
@@ -113,6 +116,7 @@ export default function TaskDetail() {
     try {
       await api(`/taches/${id}/terminer`, { method: 'POST' });
       setConfirmFin(false);
+      toast('Mission déclarée terminée — en attente de validation du client.');
       await load();
     } catch (e) {
       setError(e.message);
@@ -128,6 +132,7 @@ export default function TaskDetail() {
     try {
       await api(`/taches/${id}/annuler`, { method: 'POST' });
       setConfirmAction(null);
+      toast('Mission annulée.');
       await load();
     } catch (e) {
       setError(e.message);
@@ -147,6 +152,7 @@ export default function TaskDetail() {
       });
       setConfirmAction(null);
       setLitigeMotif('');
+      toast('Litige ouvert — un médiateur va examiner la situation.');
       await load();
     } catch (e) {
       setError(e.message);

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { Icon, Button } from '../components/ui';
@@ -94,6 +95,20 @@ export default function Profil() {
         {msg && <p className="mt-3 text-sm font-medium text-emerald-600">{msg}</p>}
         {err && <p className="mt-3 text-sm text-red-600">{err}</p>}
       </div>
+
+      <Link
+        to="/portefeuille"
+        className="card mt-4 flex items-center gap-3 p-4 transition-colors hover:border-brand-300"
+      >
+        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 dark:bg-brand-900/50 text-brand-700 dark:text-brand-300">
+          <Icon name="wallet" size={20} />
+        </span>
+        <span className="flex-1">
+          <span className="block font-bold text-slate-900 dark:text-slate-100">Mon portefeuille</span>
+          <span className="block text-xs text-slate-500 dark:text-slate-400">Recharges, retraits et historique des transactions</span>
+        </span>
+        <Icon name="arrow-right" size={18} className="text-slate-300" />
+      </Link>
     </div>
   );
 }

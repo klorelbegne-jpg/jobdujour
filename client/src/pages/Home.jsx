@@ -133,17 +133,14 @@ export default function Home() {
             </div>
 
             <div className="mt-9 flex flex-col gap-3 sm:flex-row">
-              <Link to={clientTarget} className="btn btn-accent btn-lg group">
-                <Icon name="tool" size={18} />
-                Je publie une tâche
-                <Icon name="arrow-right" size={18} className="transition-transform group-hover:translate-x-0.5" />
-              </Link>
-              <Link
-                to={workerTarget}
-                className="btn btn-lg border border-outline-variant dark:border-ink-600 bg-surface-container-lowest dark:bg-ink-800 text-primary dark:text-brand-300 hover:bg-surface-container dark:hover:bg-ink-700"
-              >
+              <Link to={workerTarget} className="btn btn-accent btn-lg group">
                 <Icon name="award" size={18} />
                 Je cherche du travail
+                <Icon name="arrow-right" size={18} className="transition-transform group-hover:translate-x-0.5" />
+              </Link>
+              <Link to={clientTarget} className="btn btn-lg border border-outline-variant dark:border-ink-600 bg-surface-container-lowest dark:bg-ink-800 text-primary dark:text-brand-300 hover:bg-surface-container dark:hover:bg-ink-700">
+                <Icon name="tool" size={18} />
+                Je publie une tâche
               </Link>
             </div>
           </div>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Routes, Route } from 'react-router-dom';
+import { Routes, Route, Link } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import BottomNav from './components/BottomNav';
 import Splash from './components/Splash';
@@ -16,6 +16,9 @@ import TodayTasks from './pages/travailleur/TodayTasks';
 import TaskDetail from './pages/travailleur/TaskDetail';
 import MyApplications from './pages/travailleur/MyApplications';
 import Profile from './pages/travailleur/Profile';
+import PublicProfile from './pages/travailleur/PublicProfile';
+import { Conditions, Confidentialite } from './pages/Legales';
+import Messages from './pages/Messages';
 import Portefeuille from './pages/Portefeuille';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import Conversation from './pages/Conversation';
@@ -51,6 +54,8 @@ export default function App() {
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/connexion" element={<Login />} />
+            <Route path="/conditions" element={<Conditions />} />
+            <Route path="/confidentialite" element={<Confidentialite />} />
             <Route path="/inscription" element={<Register />} />
 
             <Route
@@ -70,6 +75,7 @@ export default function App() {
               }
             />
 
+            <Route path="/travailleur/:id" element={<PublicProfile />} />
             <Route
               path="/travailleur/taches"
               element={
@@ -108,6 +114,15 @@ export default function App() {
               element={
                 <ProtectedRoute roles={['client', 'travailleur']}>
                   <Conversation />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/messages"
+              element={
+                <ProtectedRoute roles={['client', 'travailleur']}>
+                  <Messages />
                 </ProtectedRoute>
               }
             />
@@ -162,6 +177,11 @@ export default function App() {
             © {new Date().getFullYear()}{' '}
             <span className="font-semibold text-slate-700 dark:text-slate-300">Job du Jour</span> — Yaoundé, Cameroun
           </p>
+          <nav className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1" aria-label="Liens légaux">
+            <Link to="/conditions" className="hover:text-brand-700 dark:hover:text-brand-300">Conditions d'utilisation</Link>
+            <Link to="/confidentialite" className="hover:text-brand-700 dark:hover:text-brand-300">Confidentialité</Link>
+            <a href="mailto:contact@jobdujour.cm" className="hover:text-brand-700 dark:hover:text-brand-300">Contact</a>
+          </nav>
           <p className="font-mono uppercase tracking-wider">
             Paiement : <span className="text-slate-700 dark:text-slate-300">Espèces</span> ·{' '}
             <span className="text-slate-700 dark:text-slate-300">Orange Money</span> ·{' '}

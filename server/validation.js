@@ -42,6 +42,21 @@ export const schemas = {
     photos: z.array(z.string().max(900_000)).min(1).max(3),
   }).strict(),
 
+  // Republier : tous les champs optionnels (on reprend ceux de la mission
+  // d'origine côté serveur), seules les photos doivent être valides si fournies.
+  publierPartiel: z.object({
+    titre: z.string().trim().min(3).max(120).optional(),
+    categorie: z.string().trim().min(1).max(60).optional(),
+    description: z.string().trim().max(2000).optional(),
+    quartier: z.string().trim().max(60).optional(),
+    date_tache: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal('')),
+    heure: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional().or(z.literal('')),
+    budget: montantPositif.optional(),
+    photos: z.array(z.string().max(900_000)).min(1).max(3).optional(),
+    latitude: z.number().min(-90).max(90).nullish(),
+    longitude: z.number().min(-180).max(180).nullish(),
+  }).strict(),
+
   avis: z.object({
     tache_id: idPositif,
     note: z.number().int().min(1).max(5),
