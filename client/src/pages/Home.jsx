@@ -271,42 +271,55 @@ export default function Home() {
       </section>
 
       {/* ================= TÂCHES EN DIRECT ================= */}
-      {tachesLive.length > 0 && (
-        <section className="mx-auto max-w-6xl px-4 py-14">
-          {depuisCache && (
-            <p className="mb-4 inline-flex items-center gap-2 rounded-full bg-amber-100 dark:bg-amber-500/20 px-3 py-1 text-xs font-semibold text-amber-800 dark:text-amber-300">
-              <span className="material-symbols-outlined text-[14px]">cloud_off</span>
-              {!online ? 'Hors ligne — missions depuis le cache' : 'Données en cache'}
-            </p>
-          )}
-          <Reveal className="mb-8 flex items-end justify-between">
-            <div>
-              <span className="tech-label">En ce moment</span>
-              <h2 className="mt-1 font-display text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-                Tâches disponibles à Yaoundé
-              </h2>
-            </div>
-            <Link
-              to={user?.role === 'travailleur' ? '/travailleur/taches' : '/inscription'}
-              className="hidden items-center gap-1 text-sm font-semibold text-brand-700 dark:text-brand-300 hover:text-brand-900 dark:hover:text-brand-300 sm:inline-flex"
-            >
-              Voir toutes <Icon name="arrow-right" size={16} />
-            </Link>
-          </Reveal>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {tachesLive.map((t) => (
+      <section className="mx-auto max-w-6xl px-4 py-14">
+        {depuisCache && (
+          <p className="mb-4 inline-flex items-center gap-2 rounded-full bg-amber-100 dark:bg-amber-500/20 px-3 py-1 text-xs font-semibold text-amber-800 dark:text-amber-300">
+            <span className="material-symbols-outlined text-[14px]">cloud_off</span>
+            {!online ? 'Hors ligne — missions depuis le cache' : 'Données en cache'}
+          </p>
+        )}
+        <Reveal className="mb-8 flex items-end justify-between">
+          <div>
+            <span className="tech-label">En ce moment</span>
+            <h2 className="mt-1 font-display text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+              Tâches disponibles à Yaoundé
+            </h2>
+          </div>
+          <Link
+            to={user?.role === 'travailleur' ? '/travailleur/taches' : '/inscription'}
+            className="hidden items-center gap-1 text-sm font-semibold text-brand-700 dark:text-brand-300 hover:text-brand-900 dark:hover:text-brand-300 sm:inline-flex"
+          >
+            Voir toutes <Icon name="arrow-right" size={16} />
+          </Link>
+        </Reveal>
+        {tachesLive.length === 0 ? (
+          <div className="card p-8 text-center text-sm text-slate-500 dark:text-slate-400">
+            Aucune mission en cours pour le moment — reviens bientôt, de nouvelles tâches sont publiées chaque jour.
+          </div>
+        ) : (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {tachesLive.map((t) => {
+            const expiree = !!t.date_tache && t.date_tache < new Date().toISOString().slice(0, 10);
+            return (
               <Link
                 key={t.id}
                 to={user ? `/travailleur/taches/${t.id}` : '/inscription'}
-                className="card-hover group block p-5"
+                className={`card-hover group block p-5 ${expiree ? 'opacity-60' : ''}`}
               >
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 dark:bg-brand-900/50 px-2.5 py-1 text-xs font-semibold text-brand-700 dark:text-brand-300">
                     <Icon name="grid" size={12} /> {t.categorie}
                   </span>
-                  <span className="font-mono text-sm font-extrabold text-orange-600 dark:text-orange-400">
-                    {Number(t.budget).toLocaleString('fr-FR')}
-                    <span className="ml-0.5 text-[10px] font-medium text-slate-400 dark:text-slate-500">F</span>
+                  <span className="flex items-center gap-2">
+                    {expiree && (
+                      <span className="rounded-full bg-slate-200 dark:bg-ink-600 px-2.5 py-1 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                        Expirée
+                      </span>
+                    )}
+                    <span className="font-mono text-sm font-extrabold text-orange-600 dark:text-orange-400">
+                      {Number(t.budget).toLocaleString('fr-FR')}
+                      <span className="ml-0.5 text-[10px] font-medium text-slate-400 dark:text-slate-500">F</span>
+                    </span>
                   </span>
                 </div>
                 <h3 className="line-clamp-1 font-bold text-slate-900 dark:text-slate-100 group-hover:text-brand-800 dark:group-hover:text-brand-300">
@@ -320,10 +333,11 @@ export default function Home() {
                   {t.heure}
                 </p>
               </Link>
-            ))}
-          </div>
-        </section>
-      )}
+            );
+          })}
+        </div>
+        )}
+      </section>
 
       {/* ================= GARANTIES ================= */}
       <section className="border-y border-slate-200 dark:border-ink-700 bg-white dark:bg-ink-800 py-16">

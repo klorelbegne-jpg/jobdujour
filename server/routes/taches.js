@@ -19,13 +19,15 @@ router.get('/publiques', async (req, res) => {
   let sql = `
     SELECT t.id, t.titre, t.categorie, t.description, t.quartier, t.date_tache, t.heure, t.budget
     FROM taches t
-    WHERE t.statut = 'en_attente'
-      AND (t.date_tache IS NULL OR t.date_tache >= date('now'))`;
+    WHERE t.statut = 'en_attente'`;
   const params = [];
   if (categorie) { sql += ' AND t.categorie = ?'; params.push(categorie); }
   if (quartier) { sql += ' AND t.quartier = ?'; params.push(quartier); }
   if (budgetMax) { sql += ' AND t.budget <= ?'; params.push(Number(budgetMax)); }
-  sql += ' ORDER BY t.date_tache ASC, t.heure ASC LIMIT 24';
+  // À venir d'abord, expirées ensuite (badge « Expirée » côté client, jamais
+  // postulables — bloquées côté serveur dans /postuler).
+  sql += ` ORDER BY CASE WHEN t.date_tache IS NULL OR t.date_tache >= date('now') THEN 0 ELSE 1 END,
+             t.date_tache ASC, t.heure ASC LIMIT 24`;
   res.json(await db.prepare(sql).all(...params));
 });
 
@@ -64,8 +66,7 @@ router.get('/', async (req, res) => {
     SELECT t.*, u.nom AS client_nom, u.prenom AS client_prenom
     FROM taches t
     JOIN utilisateurs u ON u.id = t.client_id
-    WHERE t.statut = 'en_attente'
-      AND (t.date_tache IS NULL OR t.date_tache >= date('now'))`;
+    WHERE t.statut = 'en_attente'`;
   const params = [];
   if (categorie) { sql += ' AND t.categorie = ?'; params.push(categorie); }
   if (quartier) { sql += ' AND t.quartier = ?'; params.push(quartier); }
@@ -75,7 +76,9 @@ router.get('/', async (req, res) => {
     const like = `%${String(q).trim()}%`;
     params.push(like, like);
   }
-  sql += ' ORDER BY t.date_tache ASC, t.heure ASC LIMIT 200';
+  // À venir d'abord, expirées ensuite (badge « Expirée » côté client).
+  sql += ` ORDER BY CASE WHEN t.date_tache IS NULL OR t.date_tache >= date('now') THEN 0 ELSE 1 END,
+             t.date_tache ASC, t.heure ASC LIMIT 200`;
   let rows = await db.prepare(sql).all(...params);
   // Les photos (data URLs lourdes) ne sont pas utiles dans la liste de browse.
   for (const r of rows) delete r.photos;

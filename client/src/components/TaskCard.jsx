@@ -20,10 +20,11 @@ const categorieTone = (cat) => {
 };
 
 export default function TaskCard({ tache }) {
+  const expiree = !!tache.date_tache && tache.date_tache < new Date().toISOString().slice(0, 10);
   return (
     <Link
       to={`/travailleur/taches/${tache.id}`}
-      className="card-hover group relative flex flex-col overflow-hidden"
+      className={`card-hover group relative flex flex-col overflow-hidden ${expiree ? 'opacity-60' : ''}`}
     >
       <div className="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-brand-500 via-orange-400 to-transparent opacity-0 transition-opacity group-hover:opacity-100" />
       <div className="flex flex-1 flex-col p-5">
@@ -31,9 +32,16 @@ export default function TaskCard({ tache }) {
           <Badge tone={categorieTone(tache.categorie)} dot>
             {tache.categorie}
           </Badge>
-          <span className="font-mono text-sm font-bold text-orange-600 dark:text-orange-400">
-            {Number(tache.budget).toLocaleString('fr-FR')}
-            <span className="ml-0.5 text-[10px] font-medium text-slate-400 dark:text-slate-500">FCFA</span>
+          <span className="flex items-center gap-2">
+            {expiree && (
+              <span className="rounded-full bg-slate-200 dark:bg-ink-600 px-2.5 py-1 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                Expirée
+              </span>
+            )}
+            <span className="font-mono text-sm font-bold text-orange-600 dark:text-orange-400">
+              {Number(tache.budget).toLocaleString('fr-FR')}
+              <span className="ml-0.5 text-[10px] font-medium text-slate-400 dark:text-slate-500">FCFA</span>
+            </span>
           </span>
         </div>
 

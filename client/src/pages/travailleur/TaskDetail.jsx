@@ -332,7 +332,12 @@ export default function TaskDetail() {
 
           <ErrorBanner>{error}</ErrorBanner>
 
-          {tache.statut === 'en_attente' && !applied && (
+          {tache.statut === 'en_attente' && !applied && tache.date_tache && tache.date_tache < new Date().toISOString().slice(0, 10) && (
+            <div className="rounded-xl bg-slate-100 dark:bg-ink-700 px-4 py-3 text-center text-sm font-semibold text-slate-500 dark:text-slate-400">
+              Cette tâche est expirée — elle n'accepte plus de candidatures.
+            </div>
+          )}
+          {tache.statut === 'en_attente' && !applied && !(tache.date_tache && tache.date_tache < new Date().toISOString().slice(0, 10)) && (
             <Button variant="accent" size="lg" className="w-full" onClick={postuler}>
               <Icon name="send" size={18} /> Postuler à cette tâche
             </Button>
