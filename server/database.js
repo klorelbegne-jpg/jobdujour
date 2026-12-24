@@ -11,6 +11,22 @@ const DB_PATH = process.env.DB_PATH || path.join(__dirname, '..', 'database.sqli
 
 // Turso (libsql://...) en production, fichier SQLite local en dev/test.
 const DB_URL = process.env.TURSO_DATABASE_URL || `file:${DB_PATH}`;
+
+// Garde-fou environnement : en production, on refuse une base locale ou de
+// test — une fuite de config ne doit jamais exposer des données de test
+// (ou pire, une base vide) aux vrais utilisateurs.
+if (process.env.NODE_ENV === 'production') {
+  const url = String(DB_URL).toLowerCase();
+  // « preview » est autorisé : les previews Vercel tournent aussi en
+  // NODE_ENV=production avec leur propre base Turso dédiée.
+  const interdit = url.startsWith('file:') || url.includes('localhost') || url.includes('127.0.0.1') || /(^|[-_.])(test|staging|dev)([-_.]|$)/.test(url);
+  if (interdit) {
+    throw new Error(
+      `Base de données interdite en production : ${DB_URL}. ` +
+      'Configurez TURSO_DATABASE_URL vers la base Turso de production.'
+    );
+  }
+}
 const IS_REMOTE = DB_URL.startsWith('libsql://');
 const client = createClient({
   url: DB_URL,

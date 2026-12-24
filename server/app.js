@@ -100,6 +100,8 @@ app.use((err, req, res, next) => {
     return res.status(400).json({ error: 'Requête invalide' });
   }
   console.error('  [api] erreur non gérée :', err);
+  // Remonte l'erreur à Sentry si configuré (user_id uniquement, rien de sensible).
+  import('./monitoring.js').then((m) => m.captureError(err, req.user?.id)).catch(() => {});
   res.status(500).json({ error: 'Erreur interne du serveur' });
 });
 
@@ -113,5 +115,8 @@ if (fs.existsSync(clientDist)) {
 }
 
 app.disable('x-powered-by');
+
+// Monitoring Sentry optionnel (SENTRY_DSN) — handler d'erreurs en dernier.
+import('./monitoring.js').then((m) => m.initMonitoring(app)).catch(() => {});
 
 export default app;

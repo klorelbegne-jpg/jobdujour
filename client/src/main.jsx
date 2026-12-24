@@ -9,6 +9,13 @@ import './index.css';
 
 initTheme();
 
+// Sentry navigateur : à activer une fois `npm install @sentry/browser` fait —
+// décommenter le bloc ci-dessous et définir VITE_SENTRY_DSN côté Vercel.
+// import * as Sentry from '@sentry/browser';
+// if (import.meta.env.VITE_SENTRY_DSN) {
+//   Sentry.init({ dsn: import.meta.env.VITE_SENTRY_DSN, sendDefaultPii: false });
+// }
+
 // Service worker PWA (installabilité) — ignoré silencieusement si indisponible.
 // Rechargement auto quand un nouveau SW prend la main (déploiement → nouvelle version).
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
